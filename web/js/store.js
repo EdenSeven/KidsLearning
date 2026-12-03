@@ -999,9 +999,21 @@ class MistakeStore {
     return this.db.mistakes[idx];
   }
 
-  deleteMistake(id) {
-    this.db.mistakes = this.db.mistakes.filter((m) => m._id !== id);
+  async deleteMistake(id) {
+    return this.deleteMistakes([id]);
+  }
+
+  async deleteMistakes(ids) {
+    const idSet = new Set(Array.isArray(ids) ? ids : [ids]);
+    if (idSet.size === 0) return { ok: true };
+    this.db.mistakes = this.db.mistakes.filter((m) => !idSet.has(m._id));
+    if (this.syncEnabled) {
+      clearTimeout(this._syncTimer);
+      this._save({ skipCloudSync: true });
+      return await this.pushToCloud();
+    }
     this._save();
+    return { ok: true };
   }
 
   // ==================== AI 深度诊断报告 ====================

@@ -158,6 +158,7 @@ function askConfirm({ title = '确认操作', message, okText = '确认' }) {
       resolve(val === 'confirm');
     };
     dialog.addEventListener('close', onClose);
+    dialog.returnValue = '';
     dialog.showModal();
   });
 }
@@ -359,11 +360,15 @@ function renderMistakesPage() {
   const paperModeBtn = document.getElementById('btn-mistakes-paper-mode');
   paperBar.hidden = !state.mistakesPaperMode;
   paperModeBtn.classList.toggle('is-active', state.mistakesPaperMode);
-  paperModeBtn.textContent = state.mistakesPaperMode ? '退出组卷' : '组卷打印';
+  paperModeBtn.textContent = state.mistakesPaperMode ? '退出批量' : '批量 / 组卷';
   const selCnt = state.mistakesSelectedIds.size;
   document.getElementById('mistakes-paper-count').textContent = String(selCnt);
   document.getElementById('mistakes-paper-btn-count').textContent = String(selCnt);
   document.getElementById('btn-mistakes-open-print').disabled = selCnt === 0;
+  const batchDelCntEl = document.getElementById('mistakes-batch-del-count');
+  const batchDelBtn = document.getElementById('btn-mistakes-batch-delete');
+  if (batchDelCntEl) batchDelCntEl.textContent = String(selCnt);
+  if (batchDelBtn) batchDelBtn.disabled = selCnt === 0;
 
   const grid = document.getElementById('mistake-cards-grid');
   grid.replaceChildren();
@@ -2355,6 +2360,22 @@ function bindEvents() {
     pool.slice(0, count).forEach((m) => state.mistakesSelectedIds.add(m._id));
     renderMistakesPage();
   });
+  document.getElementById('btn-mistakes-batch-delete')?.addEventListener('click', async () => {
+    const ids = [...state.mistakesSelectedIds];
+    if (ids.length === 0) return;
+    const ok = await askConfirm({
+      title: '批量删除错题',
+      message: `删除后无法恢复，确认删除选中的 ${ids.length} 道错题吗？`,
+      okText: `确认删除 (${ids.length})`
+    });
+    if (!ok) return;
+    await store.deleteMistakes(ids);
+    ids.forEach((id) => {
+      state.mistakesSelectedIds.delete(id);
+      state.practiceSelectedIds.delete(id);
+    });
+    renderMistakesPage();
+  });
   document.getElementById('btn-mistakes-open-print').addEventListener('click', () => {
     state.printMode = 'paper';
     state.printSource = 'mistakes';
@@ -2666,7 +2687,8 @@ function bindEvents() {
       okText: '确认删除'
     });
     if (ok && state.currentDetailId) {
-      store.deleteMistake(state.currentDetailId);
+      await store.deleteMistake(state.currentDetailId);
+      state.mistakesSelectedIds.delete(state.currentDetailId);
       state.practiceSelectedIds.delete(state.currentDetailId);
       switchPage(state.detailReturnPage || 'mistakes');
     }

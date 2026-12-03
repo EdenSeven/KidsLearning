@@ -202,7 +202,7 @@
             <h1 id="mistakes-heading">错题本</h1>
           </div>
           <div class="page-header-actions">
-            <button type="button" class="btn btn-secondary" id="btn-mistakes-paper-mode">组卷打印</button>
+            <button type="button" class="btn btn-secondary" id="btn-mistakes-paper-mode">批量 / 组卷</button>
             <button type="button" class="btn btn-primary" id="btn-goto-capture">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
               拍一道错题
@@ -253,6 +253,9 @@
           </div>
           <div class="mistakes-paper-right">
             <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-exit">退出</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="btn-mistakes-batch-delete">
+              批量删除 (<span id="mistakes-batch-del-count">0</span>)
+            </button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-mistakes-open-print">
               生成 A4 试卷 (<span id="mistakes-paper-btn-count">0</span>)
             </button>

@@ -4266,6 +4266,7 @@ body.is-user-role .nav-group-secondary,
 body.is-user-role .m-nav-btn[data-manage-entry="true"],
 body.is-user-role .mobile-manage-subnav,
 body.is-user-role #btn-delete-mistake,
-body.is-user-role #btn-edit-mistake {
+body.is-user-role #btn-edit-mistake,
+body.is-user-role #btn-mistakes-batch-delete {
   display: none !important;
 }
