@@ -1,0 +1,2223 @@
+// 主应用控制器：AI 自动识科与知识点分类、深度诊断分析、举一反三与可配置大模型引擎
+
+import { store } from './store.js';
+import {
+  renderRichContent,
+  richContentToPlainSummary,
+  createRichEditor,
+  registerRichMediaHandlers
+} from './richtext.js';
+import {
+  renderMathFormulaEl,
+  generateFunctionPlotSvg
+} from './math-tools.js';
+import {
+  AI_PRESETS,
+  testAiConnection,
+  recognizeMistakeImage,
+  generateWeaknessDiagnosis,
+  generateMoreVariant,
+  askMistakeTutor
+} from './ai-service.js';
+import {
+  compressImageFile,
+  rotateDataUrl90,
+  generateDemoExamPhoto,
+  cropImageRegion,
+  createCropController,
+  formatBytes,
+  setupScratchpad
+} from './image-utils.js';
+
+const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
+const THEME_STORAGE_KEY = 'kids_learning_theme_v1';
+const PAGE_TITLES = {
+  capture: '拍错题',
+  mistakes: '错题本',
+  analytics: 'AI 诊断分析',
+  practice: '举一反三',
+  children: '孩子管理',
+  'ai-config': '大模型配置',
+  settings: '系统设置',
+  detail: '错题详情'
+};
+
+const state = {
+  activePage: 'mistakes',
+  currentChildId: 'child_01',
+
+  // 错题本页状态
+  mistakesSubjectId: 'all',
+  mistakesKnowledgePoint: '',
+  mistakesSemesterMode: 'current',
+  mistakesChapterId: '',
+  mistakesReason: '',
+  mistakesStatus: 'pending',
+  mistakesMoreOpen: false,
+  mistakesPaperMode: false,
+  mistakesSelectedIds: new Set(),
+
+  // 拍错题页状态（pick -> crop -> review）
+  captureSubjectId: 'auto',
+  captureStage: 'pick',
+  captureImage: null,
+  captureDraft: null,
+  isRecognizing: false,
+  cropDiagramMode: false,
+
+  // AI 诊断页状态
+  analyticsSemesterMode: 'current',
+  analyticsSubjectId: 'all',
+  analyticsRankMode: 'kp',
+  isDiagnosing: false,
+  diagStatus: null,
+
+  // 举一反三页状态
+  practiceSubjectId: 'all',
+  practiceSelectedIds: new Set(),
+  printSource: 'practice',
+
+  // 设置页状态
+  settingsSubtab: 'kp',
+  manageSubjectId: 'sub_math',
+
+  // 详情页状态
+  currentDetailId: null,
+  detailReturnPage: 'mistakes',
+  focusMode: false,
+  detailTab: 'analysis'
+};
+
+let scratchpadCtrl = null;
+let cropCtrl = null;
+let reviewEditors = null;
+let editEditors = null;
+
+// ==================== 原生 <dialog> 辅助（遵循 dialog & light-dismiss-a-dialog） ====================
+function initDialogFallbacks() {
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = outside(e, dialog);
+      });
+      dialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && outside(e, dialog)) dialog.close();
+      });
+    }
+  }
+
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('close', () => {
+      dialog.returnValue = '';
+    });
+  }
+
+  document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById(btn.getAttribute('data-close-dialog'))?.close();
+    });
+  });
+}
+
+function askConfirm({ title = '确认操作', message, okText = '确认' }) {
+  const dialog = document.getElementById('dialog-confirm');
+  document.getElementById('confirm-dialog-title').textContent = title;
+  document.getElementById('confirm-dialog-message').textContent = message;
+  document.getElementById('confirm-ok-btn').textContent = okText;
+
+  return new Promise((resolve) => {
+    const onClose = () => {
+      const val = dialog.returnValue;
+      dialog.removeEventListener('close', onClose);
+      resolve(val === 'confirm');
+    };
+    dialog.addEventListener('close', onClose);
+    dialog.showModal();
+  });
+}
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+// ==================== 全局孩子切换 & 页面路由 ====================
+function syncGlobalChildSelects() {
+  const children = store.getChildren();
+  if (!children.some((c) => c._id === state.currentChildId)) {
+    state.currentChildId = children[0]?._id || '';
+  }
+
+  const desktopSel = document.getElementById('global-child-select');
+  const mobileSel = document.getElementById('mobile-child-select');
+
+  [desktopSel, mobileSel].forEach((sel) => {
+    sel.replaceChildren();
+    for (const c of children) {
+      const opt = document.createElement('option');
+      opt.value = c._id;
+      opt.textContent = `${c.name} · ${c.current_grade}${c.current_semester}`;
+      if (c._id === state.currentChildId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  });
+
+  const pendingCount = store.getMistakes({
+    childId: state.currentChildId,
+    semesterMode: 'current',
+    subjectId: 'all'
+  }).filter((m) => m.status === 'pending').length;
+  document.getElementById('nav-badge-pending').textContent = String(pendingCount);
+}
+
+function switchPage(pageName) {
+  state.activePage = pageName;
+  document.getElementById('mobile-page-title').textContent = PAGE_TITLES[pageName] || '家庭错题本';
+  document.querySelector('.app-shell')?.classList.toggle('is-detail-fullscreen', pageName === 'detail');
+
+  const navPage = pageName === 'detail' ? state.detailReturnPage || 'mistakes' : pageName;
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    const active = btn.dataset.page === navPage;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
+  });
+
+  document.querySelectorAll('.m-nav-btn').forEach((btn) => {
+    const active =
+      btn.dataset.page === navPage ||
+      (btn.dataset.manageEntry === 'true' && (navPage === 'children' || navPage === 'ai-config' || navPage === 'settings'));
+    btn.classList.toggle('is-active', active);
+  });
+
+  Object.keys(PAGE_TITLES).forEach((name) => {
+    const view = document.getElementById(`page-${name}`);
+    const isCurrent = name === pageName;
+    view.hidden = !isCurrent;
+    view.classList.toggle('is-active', isCurrent);
+  });
+
+  renderCurrentPage();
+}
+
+function renderCurrentPage() {
+  syncGlobalChildSelects();
+  if (state.activePage === 'mistakes') renderMistakesPage();
+  if (state.activePage === 'capture') renderCapturePage();
+  if (state.activePage === 'analytics') renderAnalyticsPage();
+  if (state.activePage === 'practice') renderPracticePage();
+  if (state.activePage === 'children') renderChildrenPage();
+  if (state.activePage === 'ai-config') renderAiConfigPanel();
+  if (state.activePage === 'settings') renderSettingsPage();
+  if (state.activePage === 'detail' && state.currentDetailId) renderDetailView(state.currentDetailId);
+}
+
+// ==================== 页面 1: 错题本（多维知识点筛选） ====================
+function renderMistakesPage() {
+  const subjects = store.getSubjects();
+  const subjSel = document.getElementById('mistakes-subject-select');
+  subjSel.replaceChildren();
+  [{ _id: 'all', name: '全部科目' }, ...subjects].forEach((s) => {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === state.mistakesSubjectId) opt.selected = true;
+    subjSel.appendChild(opt);
+  });
+
+  document.getElementById('mistakes-semester-select').value = state.mistakesSemesterMode;
+
+  const scoped = store.getMistakes({
+    childId: state.currentChildId,
+    semesterMode: state.mistakesSemesterMode,
+    subjectId: state.mistakesSubjectId
+  });
+  const analyzing = scoped.filter((m) => m.status === 'analyzing');
+  const pendingAll = scoped.filter((m) => m.status === 'pending');
+  const masteredAll = scoped.filter((m) => m.status === 'mastered');
+  const baseForFacets = [...pendingAll, ...masteredAll];
+
+  // 知识点下拉
+  const kpCounts = new Map();
+  for (const m of baseForFacets) {
+    if (m.knowledge_point) {
+      kpCounts.set(m.knowledge_point, (kpCounts.get(m.knowledge_point) || 0) + 1);
+    }
+  }
+  const sortedKps = [...kpCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+  const kpSel = document.getElementById('mistakes-kp-select');
+  kpSel.replaceChildren();
+  const optAllKp = document.createElement('option');
+  optAllKp.value = '';
+  optAllKp.textContent = '全部知识点';
+  kpSel.appendChild(optAllKp);
+  for (const [kp, cnt] of sortedKps) {
+    const opt = document.createElement('option');
+    opt.value = kp;
+    opt.textContent = `${kp} (${cnt})`;
+    if (kp === state.mistakesKnowledgePoint) opt.selected = true;
+    kpSel.appendChild(opt);
+  }
+
+  // 错因下拉
+  const reasonSel = document.getElementById('mistakes-reason-select');
+  reasonSel.replaceChildren();
+  const optAllReason = document.createElement('option');
+  optAllReason.value = '';
+  optAllReason.textContent = '全部错因';
+  reasonSel.appendChild(optAllReason);
+
+  const uniqueReasons = new Set();
+  for (const m of baseForFacets) {
+    if (m.error_reason) uniqueReasons.add(m.error_reason);
+  }
+  for (const r of uniqueReasons) {
+    const opt = document.createElement('option');
+    opt.value = r;
+    opt.textContent = r;
+    if (r === state.mistakesReason) opt.selected = true;
+    reasonSel.appendChild(opt);
+  }
+
+  // 折叠「更多筛选」面板状态同步
+  const morePanel = document.getElementById('mistakes-more-panel');
+  const moreBtn = document.getElementById('btn-mistakes-more-filter');
+  const moreActiveCount =
+    (state.mistakesSemesterMode !== 'current' ? 1 : 0) +
+    (state.mistakesReason ? 1 : 0);
+  morePanel.hidden = !state.mistakesMoreOpen;
+  moreBtn.setAttribute('aria-expanded', String(state.mistakesMoreOpen));
+  moreBtn.textContent = moreActiveCount > 0 ? `更多筛选 (${moreActiveCount})` : '更多筛选';
+
+  document.getElementById('count-pending').textContent = String(pendingAll.length);
+  document.getElementById('count-mastered').textContent = String(masteredAll.length);
+  document.querySelectorAll('#mistakes-status-tabs .u-tab').forEach((tab) => {
+    tab.classList.toggle('is-active', tab.dataset.status === state.mistakesStatus);
+  });
+
+  renderAnalyzingBanner(analyzing);
+
+  const chip = document.getElementById('active-filter-chip');
+  const activeParts = [];
+  if (state.mistakesKnowledgePoint) activeParts.push(`知识点：${state.mistakesKnowledgePoint}`);
+  if (state.mistakesReason) activeParts.push(`错因：${state.mistakesReason}`);
+  if (activeParts.length > 0) {
+    chip.hidden = false;
+    chip.replaceChildren();
+    chip.appendChild(document.createTextNode(`${activeParts.join(' · ')} `));
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.textContent = '×';
+    clearBtn.title = '清除筛选';
+    clearBtn.addEventListener('click', () => {
+      state.mistakesKnowledgePoint = '';
+      state.mistakesChapterId = '';
+      state.mistakesReason = '';
+      renderMistakesPage();
+    });
+    chip.appendChild(clearBtn);
+  } else {
+    chip.hidden = true;
+    chip.replaceChildren();
+  }
+
+  let list = state.mistakesStatus === 'pending' ? pendingAll : masteredAll;
+  if (state.mistakesKnowledgePoint) list = list.filter((m) => m.knowledge_point === state.mistakesKnowledgePoint);
+  if (state.mistakesChapterId) list = list.filter((m) => m.chapter_id === state.mistakesChapterId);
+  if (state.mistakesReason) list = list.filter((m) => m.error_reason === state.mistakesReason);
+  state.currentFilteredMistakes = list;
+
+  // 批量组卷模式工具条同步
+  const paperBar = document.getElementById('mistakes-paper-bar');
+  const paperModeBtn = document.getElementById('btn-mistakes-paper-mode');
+  paperBar.hidden = !state.mistakesPaperMode;
+  paperModeBtn.classList.toggle('is-active', state.mistakesPaperMode);
+  paperModeBtn.textContent = state.mistakesPaperMode ? '退出组卷' : '组卷打印';
+  const selCnt = state.mistakesSelectedIds.size;
+  document.getElementById('mistakes-paper-count').textContent = String(selCnt);
+  document.getElementById('mistakes-paper-btn-count').textContent = String(selCnt);
+  document.getElementById('btn-mistakes-open-print').disabled = selCnt === 0;
+
+  const grid = document.getElementById('mistake-cards-grid');
+  grid.replaceChildren();
+
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent =
+      state.mistakesStatus === 'pending'
+        ? '当前筛选条件下没有待攻克错题，可点击右上角「拍一道错题」录入。'
+        : '当前条件下还没有已攻克的错题。';
+    grid.appendChild(empty);
+    return;
+  }
+
+  const subjectsMap = new Map(subjects.map((s) => [s._id, s.name]));
+  for (const m of list) {
+    const isPaperSelected = state.mistakesPaperMode && state.mistakesSelectedIds.has(m._id);
+    const card = document.createElement('article');
+    card.className = `mistake-card is-clickable is-compact-apple${isPaperSelected ? ' is-paper-selected' : ''}`;
+    card.addEventListener('click', () => {
+      if (state.mistakesPaperMode) {
+        if (state.mistakesSelectedIds.has(m._id)) state.mistakesSelectedIds.delete(m._id);
+        else state.mistakesSelectedIds.add(m._id);
+        renderMistakesPage();
+        return;
+      }
+      openDetailDialog(m._id);
+    });
+
+    const mainRow = document.createElement('div');
+    mainRow.className = 'mistake-card-main-row';
+
+    const summary = document.createElement('p');
+    summary.className = 'mistake-card-summary';
+    summary.textContent = richContentToPlainSummary(m.question_md);
+
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    if (state.mistakesPaperMode) {
+      checkBtn.className = `mistake-check-circle is-paper-check${isPaperSelected ? ' is-selected' : ''}`;
+      checkBtn.title = isPaperSelected ? '取消选中' : '加入试卷';
+      checkBtn.setAttribute('aria-label', checkBtn.title);
+      checkBtn.innerHTML = isPaperSelected
+        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '';
+    } else {
+      checkBtn.className = `mistake-check-circle${m.status === 'mastered' ? ' is-checked' : ''}`;
+      checkBtn.title = m.status === 'pending' ? '标记已攻克' : '移回待攻克';
+      checkBtn.setAttribute('aria-label', checkBtn.title);
+      checkBtn.innerHTML = m.status === 'mastered'
+        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '';
+      checkBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.updateMistake(m._id, {
+          status: m.status === 'pending' ? 'mastered' : 'pending'
+        });
+        renderCurrentPage();
+      });
+    }
+
+    mainRow.append(summary, checkBtn);
+
+    const metaLine = document.createElement('div');
+    metaLine.className = 'mistake-card-meta-quiet';
+    const metaParts = [
+      subjectsMap.get(m.subject_id) || '',
+      m.knowledge_point || '综合知识点',
+      m.error_reason || '',
+      formatDate(m.created_at)
+    ].filter(Boolean);
+    metaLine.textContent = metaParts.join(' · ');
+
+    card.append(mainRow, metaLine);
+    grid.appendChild(card);
+  }
+}
+
+function renderAnalyzingBanner(analyzingList) {
+  const banner = document.getElementById('analyzing-banner');
+  if (analyzingList.length === 0) {
+    banner.hidden = true;
+    banner.replaceChildren();
+    return;
+  }
+  banner.hidden = false;
+  banner.replaceChildren();
+  const dot = document.createElement('span');
+  dot.className = 'pulse-dot';
+  banner.append(
+    dot,
+    document.createTextNode(`AI 正在后台识别 ${analyzingList.length} 道错题的科目、知识点与解析（完成后销毁原图）...`)
+  );
+}
+
+// ==================== 页面 2: 拍错题（选图 -> 框选区域 -> 核对修改入库） ====================
+function setCaptureStage(stage) {
+  state.captureStage = stage;
+  document.getElementById('capture-stage-pick').hidden = stage !== 'pick';
+  document.getElementById('capture-stage-crop').hidden = stage !== 'crop';
+  document.getElementById('capture-stage-review').hidden = stage !== 'review';
+
+  const cancelDiagBtn = document.getElementById('btn-crop-cancel-diagram');
+  const submitBtn = document.getElementById('btn-submit-crop');
+  if (cancelDiagBtn) cancelDiagBtn.hidden = !state.cropDiagramMode;
+  if (submitBtn && !state.isRecognizing) {
+    submitBtn.textContent = state.cropDiagramMode ? '插入选中配图到题干' : '识别选中区域';
+  }
+}
+
+function renderCapturePage() {
+  const cfg = store.getAiConfig();
+  const aiPill = document.getElementById('capture-ai-pill');
+  aiPill.textContent = cfg.mode === 'api' ? `直连 API · ${cfg.visionModel}` : '演示模式 · 点击配置 AI';
+
+  setCaptureStage(state.captureStage);
+
+  const subjSel = document.getElementById('capture-subject-select');
+  subjSel.replaceChildren();
+  [{ _id: 'auto', name: 'AI 自动识别科目' }, ...store.getSubjects().map((s) => ({ _id: s._id, name: `指定 ${s.name}` }))].forEach((s) => {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === state.captureSubjectId) opt.selected = true;
+    subjSel.appendChild(opt);
+  });
+}
+
+function setCapturedImage(imgInfo) {
+  state.captureImage = imgInfo;
+  if (!imgInfo) {
+    document.getElementById('crop-source-img').removeAttribute('src');
+    setCaptureStage('pick');
+    return;
+  }
+  const imgEl = document.getElementById('crop-source-img');
+  imgEl.src = imgInfo.dataUrl;
+  setCaptureStage('crop');
+  if (cropCtrl) cropCtrl.resetDefault();
+}
+
+async function handleImageSelected(file) {
+  if (!file) return;
+  const info = await compressImageFile(file, { maxEdge: 1600, quality: 0.88 });
+  setCapturedImage(info);
+}
+
+function populateReviewSubFields(subjectId, _grade, _semester, currentKp, _currentChapId, currentReason) {
+  const subject = store.getSubjectById(subjectId);
+  const kpList = document.getElementById('review-kp-datalist');
+  kpList.replaceChildren();
+  for (const kp of subject?.knowledge_points || []) {
+    const opt = document.createElement('option');
+    opt.value = kp;
+    kpList.appendChild(opt);
+  }
+  if (currentKp !== undefined) {
+    document.getElementById('review-kp-input').value = currentKp;
+  }
+
+  const reasonSel = document.getElementById('review-reason-select');
+  reasonSel.replaceChildren();
+  for (const r of subject?.error_reasons || []) {
+    const opt = document.createElement('option');
+    opt.value = r;
+    opt.textContent = r;
+    if (r === currentReason) opt.selected = true;
+    reasonSel.appendChild(opt);
+  }
+}
+
+function openReviewStage({ croppedInfo, result, child, errorMsg = '' }) {
+  state.captureDraft = { croppedInfo, result, child };
+
+  document.getElementById('review-crop-thumb').src = croppedInfo.dataUrl;
+  document.getElementById('review-crop-size').textContent =
+    `裁剪区 ${croppedInfo.width}×${croppedInfo.height} · ${formatBytes(croppedInfo.compressedBytes)}`;
+
+  if (errorMsg) {
+    document.getElementById('review-stage-title').textContent = 'AI 识别遇到问题，可手动补充后入库';
+    document.getElementById('review-stage-sub').textContent = errorMsg;
+  } else {
+    document.getElementById('review-stage-title').textContent = '核对与修改识别内容';
+    document.getElementById('review-stage-sub').textContent = '以下所有分类、题干和解析均可直接修改，确认后再入库。';
+  }
+
+  const subjSel = document.getElementById('review-subject-select');
+  subjSel.replaceChildren();
+  for (const s of store.getSubjects()) {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === result.subject_id) opt.selected = true;
+    subjSel.appendChild(opt);
+  }
+
+  document.getElementById('review-difficulty-select').value = result.difficulty || '中等';
+  populateReviewSubFields(
+    result.subject_id,
+    child.current_grade,
+    child.current_semester,
+    result.knowledge_point || '',
+    result.chapter_id || '',
+    result.error_reason || ''
+  );
+
+  reviewEditors.question.setValue(result.question_md || '');
+  document.getElementById('review-wrong-note').value = result.wrong_note || '';
+
+  setCaptureStage('review');
+}
+
+async function submitCropForRecognition() {
+  if (!state.captureImage || !cropCtrl || state.isRecognizing) return;
+  const rect = cropCtrl.getRect();
+
+  if (state.cropDiagramMode) {
+    const cropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 640, quality: 0.82 });
+    state.cropDiagramMode = false;
+    setCaptureStage('review');
+    reviewEditors.question.insertHtml(`<p><img class="question-figure-img" src="${cropped.dataUrl}" alt="题目配图"></p><p><br></p>`);
+    return;
+  }
+
+  const child = store.getChildById(state.currentChildId);
+  const subjects = store.getSubjects();
+  const chapters = store.getChapters();
+  const userHint = document.getElementById('capture-hint-input').value.trim();
+  const manualSubjectId = state.captureSubjectId;
+
+  const btn = document.getElementById('btn-submit-crop');
+  state.isRecognizing = true;
+  btn.disabled = true;
+  btn.textContent = 'AI 正在识别选区...';
+
+  try {
+    const cropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 1080, quality: 0.86 });
+    const result = await recognizeMistakeImage({
+      imageDataUrl: cropped.dataUrl,
+      demoSubjectHint: state.captureImage.demoSubject,
+      child,
+      manualSubjectId,
+      userHint,
+      subjects,
+      chapters
+    });
+    openReviewStage({ croppedInfo: cropped, result, child });
+  } catch (err) {
+    const fallbackCropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 1080, quality: 0.86 }).catch(
+      () => state.captureImage
+    );
+    const fallbackSubj = manualSubjectId !== 'auto' ? manualSubjectId : subjects[0]._id;
+    openReviewStage({
+      croppedInfo: fallbackCropped,
+      child,
+      errorMsg: `接口提示：${err.message}`,
+      result: {
+        subject_id: fallbackSubj,
+        knowledge_point: '待补充知识点',
+        chapter_id: '',
+        error_reason: store.getSubjectById(fallbackSubj)?.error_reasons?.[0] || '概念/算理不清',
+        difficulty: '中等',
+        ai_detected: false,
+        question_md: '',
+        wrong_note: '',
+        analysis_md: '',
+        variant_question_md: '',
+        variant_answer_md: ''
+      }
+    });
+  } finally {
+    state.isRecognizing = false;
+    btn.disabled = false;
+    btn.textContent = '识别选中区域';
+  }
+}
+
+function saveReviewedCapture(keepSourceForNext = false) {
+  const draft = state.captureDraft;
+  if (!draft) return;
+
+  const saved = store.createMistake({
+    child_id: draft.child._id,
+    grade_snapshot: draft.child.current_grade,
+    semester_snapshot: draft.child.current_semester,
+    subject_id: document.getElementById('review-subject-select').value,
+    knowledge_point: document.getElementById('review-kp-input').value.trim() || '综合知识点',
+    difficulty: document.getElementById('review-difficulty-select').value,
+    chapter_id: '',
+    chapter_title: '综合',
+    error_reason: document.getElementById('review-reason-select').value,
+    ai_detected: Boolean(draft.result?.ai_detected),
+    question_md: reviewEditors.question.getValue() || '<p>（未填写题干）</p>',
+    wrong_note: document.getElementById('review-wrong-note').value.trim(),
+    analysis_md: draft.result?.analysis_md || '',
+    variant_question_md: draft.result?.variant_question_md || '',
+    variant_answer_md: draft.result?.variant_answer_md || '',
+    user_hint: document.getElementById('capture-hint-input').value.trim()
+  });
+
+  state.captureDraft = null;
+  document.getElementById('review-crop-thumb').removeAttribute('src');
+  document.getElementById('capture-hint-input').value = '';
+  syncGlobalChildSelects();
+
+  const subjName = store.getSubjectById(saved.subject_id)?.name || '';
+  const toast = document.getElementById('capture-toast-bar');
+  toast.hidden = false;
+  toast.replaceChildren();
+  const msg = document.createElement('span');
+  msg.textContent = `已入库：${subjName} · ${saved.knowledge_point}（原图已销毁）。`;
+  const goBtn = document.createElement('button');
+  goBtn.type = 'button';
+  goBtn.className = 'btn btn-secondary btn-xs';
+  goBtn.textContent = '去错题本查看';
+  goBtn.addEventListener('click', () => {
+    state.mistakesSubjectId = 'all';
+    state.mistakesStatus = 'pending';
+    switchPage('mistakes');
+  });
+  toast.append(msg, goBtn);
+
+  if (keepSourceForNext && state.captureImage) {
+    setCaptureStage('crop');
+    if (cropCtrl) cropCtrl.resetDefault();
+  } else {
+    setCapturedImage(null);
+  }
+  renderCapturePage();
+}
+
+// ==================== 页面 3: AI 诊断分析 ====================
+function renderDiagStatusBar() {
+  const bar = document.getElementById('ai-diag-status-bar');
+  if (!bar) return;
+  if (!state.diagStatus) {
+    bar.hidden = true;
+    bar.className = 'ai-diag-status-bar';
+    bar.replaceChildren();
+    return;
+  }
+  bar.hidden = false;
+  bar.className = `ai-diag-status-bar is-${state.diagStatus.type}`;
+  bar.replaceChildren();
+  if (state.diagStatus.type === 'running') {
+    const dot = document.createElement('span');
+    dot.className = 'pulse-dot';
+    bar.append(dot, document.createTextNode(state.diagStatus.text));
+  } else {
+    bar.textContent = state.diagStatus.text;
+  }
+}
+
+function renderAiDiagnosisBlock(child, scopedMistakes) {
+  const cfg = store.getAiConfig();
+  const report = store.getLatestAiReport(child._id);
+  const tagEl = document.getElementById('ai-diag-model-tag');
+  const metaEl = document.getElementById('ai-diag-meta');
+  const bodyEl = document.getElementById('ai-diagnosis-body');
+  const runBtn = document.getElementById('btn-run-ai-diagnosis');
+
+  tagEl.textContent = cfg.mode === 'api' ? `API · ${cfg.textModel}` : '演示 AI 诊断';
+  runBtn.disabled = state.isDiagnosing;
+  runBtn.textContent = state.isDiagnosing ? '分析中...' : '重新诊断';
+  renderDiagStatusBar();
+
+  bodyEl.replaceChildren();
+  if (!report) {
+    metaEl.textContent = '暂无诊断报告，点击右侧按钮生成。';
+    return;
+  }
+
+  metaEl.textContent = `最近诊断：${formatDate(report.created_at)} · ${report.scope_label}`;
+
+  const summaryEl = document.createElement('div');
+  summaryEl.className = 'ai-diag-summary';
+  summaryEl.textContent = report.summary;
+  bodyEl.appendChild(summaryEl);
+
+  if (Array.isArray(report.root_causes) && report.root_causes.length > 0) {
+    const weakList = document.createElement('div');
+    weakList.className = 'ai-weak-list';
+
+    report.root_causes.slice(0, 3).forEach((rc) => {
+      const row = document.createElement('div');
+      row.className = 'ai-weak-row';
+
+      const main = document.createElement('div');
+      main.className = 'ai-weak-main';
+
+      const head = document.createElement('div');
+      head.className = 'ai-weak-head';
+      const sev = document.createElement('span');
+      sev.className = `ai-severity-tag ${rc.severity === 'high' ? 'is-high' : 'is-medium'}`;
+      sev.textContent = rc.severity === 'high' ? '高优先' : '需巩固';
+      const t = document.createElement('span');
+      t.className = 'ai-cause-title';
+      t.textContent = rc.title;
+      head.append(sev, t);
+
+      const detail = document.createElement('p');
+      detail.className = 'ai-weak-detail';
+      detail.textContent = rc.detail;
+      main.append(head, detail);
+
+      const filterBtn = document.createElement('button');
+      filterBtn.type = 'button';
+      filterBtn.className = 'btn btn-ghost btn-xs';
+      filterBtn.textContent = '看错题';
+      filterBtn.addEventListener('click', () => {
+        state.mistakesSubjectId = state.analyticsSubjectId;
+        state.mistakesSemesterMode = state.analyticsSemesterMode;
+        state.mistakesKnowledgePoint = rc.knowledge_point || '';
+        state.mistakesChapterId = '';
+        state.mistakesReason = '';
+        state.mistakesStatus = 'pending';
+        switchPage('mistakes');
+      });
+
+      row.append(main, filterBtn);
+      weakList.appendChild(row);
+    });
+
+    bodyEl.appendChild(weakList);
+  }
+
+  if (Array.isArray(report.action_plan) && report.action_plan.length > 0) {
+    const footerActions = document.createElement('div');
+    footerActions.className = 'ai-hero-footer-actions';
+
+    const planDetails = document.createElement('details');
+    planDetails.className = 'detail-accordion ai-plan-details';
+    const planSummary = document.createElement('summary');
+    planSummary.className = 'accordion-summary';
+    planSummary.textContent = `查看 7 天靶向复习处方 (${report.action_plan.length} 步)`;
+
+    const planBody = document.createElement('div');
+    planBody.className = 'accordion-body';
+    const ol = document.createElement('ol');
+    ol.className = 'ai-plan-list';
+    for (const step of report.action_plan) {
+      const li = document.createElement('li');
+      li.textContent = step;
+      ol.appendChild(li);
+    }
+    planBody.appendChild(ol);
+    planDetails.append(planSummary, planBody);
+
+    const targetBtn = document.createElement('button');
+    targetBtn.type = 'button';
+    targetBtn.className = 'btn btn-primary btn-sm';
+    const validTargetIds = (report.target_mistake_ids || []).filter((id) =>
+      scopedMistakes.some((m) => m._id === id)
+    );
+    targetBtn.textContent = `生成补弱卷 (${validTargetIds.length || Math.min(4, scopedMistakes.length)} 题)`;
+    targetBtn.addEventListener('click', () => {
+      const idsToPrint = validTargetIds.length > 0
+        ? validTargetIds
+        : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
+      state.practiceSubjectId = 'all';
+      state.practiceSelectedIds = new Set(idsToPrint);
+      switchPage('practice');
+      renderPrintPaper();
+      document.getElementById('dialog-print').showModal();
+    });
+
+    footerActions.append(planDetails, targetBtn);
+    bodyEl.appendChild(footerActions);
+  }
+}
+
+async function runAiDiagnosis() {
+  if (state.isDiagnosing) return;
+  const child = store.getChildById(state.currentChildId);
+  const subjects = store.getSubjects();
+  const scoped = store.getMistakes({
+    childId: state.currentChildId,
+    semesterMode: state.analyticsSemesterMode,
+    subjectId: state.analyticsSubjectId
+  });
+  const pendingCount = scoped.filter((m) => m.status === 'pending').length;
+  if (pendingCount === 0) {
+    alert('当前筛选条件下没有待攻克错题，无需诊断。');
+    return;
+  }
+
+  const subjName = state.analyticsSubjectId === 'all'
+    ? '全部学科'
+    : subjects.find((s) => s._id === state.analyticsSubjectId)?.name || '';
+  const scopeLabel = `${child.current_grade}${state.analyticsSemesterMode === 'current' ? child.current_semester : '全学期'} · ${subjName}`;
+
+  const cfg = store.getAiConfig();
+  const activeModelName = cfg.mode === 'api' ? cfg.textModel : '演示诊断引擎';
+  const startMs = Date.now();
+  state.isDiagnosing = true;
+  state.diagStatus = {
+    type: 'running',
+    text: `正在调用 ${activeModelName} 分析 ${pendingCount} 道待攻克错题... 已耗时 0s`
+  };
+  renderAnalyticsPage();
+
+  const timerId = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    state.diagStatus = {
+      type: 'running',
+      text: `正在调用 ${activeModelName} 分析 ${pendingCount} 道待攻克错题... 已耗时 ${sec}s`
+    };
+    renderDiagStatusBar();
+  }, 1000);
+
+  try {
+    const report = await generateWeaknessDiagnosis({
+      child,
+      mistakes: scoped,
+      scopeLabel,
+      subjects
+    });
+    store.saveAiReport(report);
+    const sec = ((Date.now() - startMs) / 1000).toFixed(1);
+    state.diagStatus = {
+      type: 'success',
+      text: `✓ 诊断完成（${activeModelName} · 共耗时 ${sec}s）`
+    };
+  } catch (err) {
+    const sec = ((Date.now() - startMs) / 1000).toFixed(1);
+    state.diagStatus = {
+      type: 'error',
+      text: `✕ 诊断失败（耗时 ${sec}s）：${err.message}`
+    };
+  } finally {
+    clearInterval(timerId);
+    state.isDiagnosing = false;
+    renderAnalyticsPage();
+  }
+}
+
+function renderRankBars(container, items, emptyText, onSelect) {
+  container.replaceChildren();
+  if (items.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'card-sub';
+    p.textContent = emptyText;
+    container.appendChild(p);
+    return;
+  }
+  const maxCount = items[0].count || 1;
+  items.forEach((item, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'weak-unit-item';
+
+    const row = document.createElement('div');
+    row.className = 'weak-unit-row';
+    const title = document.createElement('span');
+    title.textContent = `${idx + 1}. ${item.label}`;
+    const count = document.createElement('span');
+    count.className = 'weak-unit-count';
+    count.textContent = `${item.count} 题`;
+    row.append(title, count);
+
+    const track = document.createElement('div');
+    track.className = 'weak-progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'weak-progress-fill';
+    fill.style.width = `${Math.max(16, Math.round((item.count / maxCount) * 100))}%`;
+    track.appendChild(fill);
+
+    btn.append(row, track);
+    btn.addEventListener('click', () => onSelect(item));
+    container.appendChild(btn);
+  });
+}
+
+function renderAnalyticsPage() {
+  const subjSel = document.getElementById('analytics-subject-select');
+  subjSel.replaceChildren();
+  const optAll = document.createElement('option');
+  optAll.value = 'all';
+  optAll.textContent = '全部学科';
+  subjSel.appendChild(optAll);
+  for (const s of store.getSubjects()) {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === state.analyticsSubjectId) opt.selected = true;
+    subjSel.appendChild(opt);
+  }
+  document.getElementById('analytics-semester-select').value = state.analyticsSemesterMode;
+
+  const child = store.getChildById(state.currentChildId);
+  const stats = store.getDashboardStats({
+    childId: state.currentChildId,
+    semesterMode: state.analyticsSemesterMode,
+    subjectId: state.analyticsSubjectId
+  });
+
+  const allScoped = store.getMistakes({
+    childId: state.currentChildId,
+    semesterMode: state.analyticsSemesterMode,
+    subjectId: 'all'
+  });
+
+  renderAiDiagnosisBlock(child, allScoped);
+
+  const totalDone = stats.pending.length + stats.mastered.length;
+  const masterRate = totalDone > 0 ? Math.round((stats.mastered.length / totalDone) * 100) : 0;
+  document.getElementById('analytics-inline-stats').textContent =
+    `待攻克 ${stats.pending.length} · 已攻克 ${stats.mastered.length} · 攻克率 ${masterRate}%`;
+
+  const subjectsMap = new Map(store.getSubjects().map((s) => [s._id, s.name]));
+
+  // 1. 薄弱知识点排行
+  const kpBox = document.getElementById('weak-kp-list');
+  renderRankBars(
+    kpBox,
+    stats.knowledgeStats.slice(0, 6).map((k) => ({
+      ...k,
+      label: `${subjectsMap.get(k.subject_id) || ''} · ${k.knowledge_point}`
+    })),
+    '暂无待攻克知识点。',
+    (k) => {
+      state.mistakesSubjectId = state.analyticsSubjectId;
+      state.mistakesSemesterMode = state.analyticsSemesterMode;
+      state.mistakesKnowledgePoint = k.knowledge_point;
+      state.mistakesChapterId = '';
+      state.mistakesReason = '';
+      state.mistakesStatus = 'pending';
+      switchPage('mistakes');
+    }
+  );
+
+  // 2. 错因分布
+  const reasonBox = document.getElementById('reason-dist-chart');
+  reasonBox.replaceChildren();
+  if (stats.reasonStats.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'card-sub';
+    p.textContent = '暂无错因统计数据。';
+    reasonBox.appendChild(p);
+  } else {
+    const bar = document.createElement('div');
+    bar.className = 'reason-stacked-bar';
+    const legend = document.createElement('div');
+    legend.className = 'reason-legend-list';
+
+    stats.reasonStats.forEach((item, idx) => {
+      const color = REASON_COLORS[idx % REASON_COLORS.length];
+      const seg = document.createElement('div');
+      seg.className = 'reason-segment';
+      seg.style.width = `${item.percent}%`;
+      seg.style.backgroundColor = color;
+      bar.appendChild(seg);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'reason-legend-btn';
+      const nw = document.createElement('span');
+      nw.className = 'reason-name-wrap';
+      const dot = document.createElement('span');
+      dot.className = 'reason-dot';
+      dot.style.backgroundColor = color;
+      const lbl = document.createElement('span');
+      lbl.textContent = item.reason;
+      nw.append(dot, lbl);
+
+      const pct = document.createElement('strong');
+      pct.textContent = `${item.percent}% (${item.count})`;
+
+      btn.append(nw, pct);
+      btn.addEventListener('click', () => {
+        state.mistakesSubjectId = state.analyticsSubjectId;
+        state.mistakesSemesterMode = state.analyticsSemesterMode;
+        state.mistakesKnowledgePoint = '';
+        state.mistakesChapterId = '';
+        state.mistakesReason = item.reason;
+        state.mistakesStatus = 'pending';
+        switchPage('mistakes');
+      });
+      legend.appendChild(btn);
+    });
+    reasonBox.append(bar, legend);
+  }
+}
+
+// ==================== 页面 4: 举一反三 ====================
+function getPracticePool() {
+  return store
+    .getMistakes({
+      childId: state.currentChildId,
+      semesterMode: 'current',
+      subjectId: state.practiceSubjectId
+    })
+    .filter((m) => m.status === 'pending' && m.variant_question_md);
+}
+
+function updatePracticeSelectedCount() {
+  document.getElementById('practice-selected-count').textContent = String(state.practiceSelectedIds.size);
+}
+
+function renderPracticePage() {
+  const tabs = document.getElementById('practice-subject-tabs');
+  tabs.replaceChildren();
+  const subjects = store.getSubjects();
+  for (const s of [{ _id: 'all', name: '全部' }, ...subjects]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `u-tab${state.practiceSubjectId === s._id ? ' is-active' : ''}`;
+    btn.textContent = s.name;
+    btn.addEventListener('click', () => {
+      state.practiceSubjectId = s._id;
+      renderPracticePage();
+    });
+    tabs.appendChild(btn);
+  }
+
+  const pool = getPracticePool();
+  if (state.practiceSelectedIds.size === 0 && pool.length > 0) {
+    pool.slice(0, 3).forEach((m) => state.practiceSelectedIds.add(m._id));
+  }
+  updatePracticeSelectedCount();
+
+  const listBox = document.getElementById('practice-cards-list');
+  listBox.replaceChildren();
+  if (pool.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '当前学科暂无待攻克的变式练习题。';
+    listBox.appendChild(empty);
+    return;
+  }
+
+  const subjectsMap = new Map(subjects.map((s) => [s._id, s.name]));
+
+  pool.forEach((m, idx) => {
+    const card = document.createElement('article');
+    card.className = 'practice-card practice-card-simple';
+
+    const head = document.createElement('div');
+    head.className = 'practice-card-head';
+
+    const checkLabel = document.createElement('label');
+    checkLabel.className = 'practice-check-label';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = state.practiceSelectedIds.has(m._id);
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.practiceSelectedIds.add(m._id);
+      else state.practiceSelectedIds.delete(m._id);
+      updatePracticeSelectedCount();
+    });
+    checkLabel.append(cb, document.createTextNode(`变式题 ${idx + 1}`));
+
+    const meta = document.createElement('span');
+    meta.className = 'practice-meta-text';
+    meta.textContent = `${subjectsMap.get(m.subject_id) || ''} · ${m.knowledge_point || m.chapter_title}`;
+
+    head.append(checkLabel, meta);
+
+    const qBody = document.createElement('div');
+    qBody.className = 'md-content';
+    renderRichContent(qBody, m.variant_question_md);
+
+    const ansDetails = document.createElement('details');
+    ansDetails.className = 'detail-accordion answer-accordion';
+    const ansSummary = document.createElement('summary');
+    ansSummary.className = 'accordion-summary';
+    ansSummary.textContent = '查看参考答案与点拨';
+    const ansBodyWrap = document.createElement('div');
+    ansBodyWrap.className = 'accordion-body';
+    const ansMd = document.createElement('div');
+    ansMd.className = 'md-content';
+    renderRichContent(ansMd, m.variant_answer_md || '暂无答案');
+    ansBodyWrap.appendChild(ansMd);
+    ansDetails.append(ansSummary, ansBodyWrap);
+
+    const foot = document.createElement('div');
+    foot.className = 'practice-card-foot';
+
+    const rightBtns = document.createElement('div');
+    rightBtns.className = 'footer-left-actions';
+
+    const viewOrigBtn = document.createElement('button');
+    viewOrigBtn.type = 'button';
+    viewOrigBtn.className = 'btn btn-ghost btn-xs';
+    viewOrigBtn.textContent = '查看原题';
+    viewOrigBtn.addEventListener('click', () => openDetailDialog(m._id));
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'btn btn-primary btn-xs';
+    doneBtn.textContent = '已攻克';
+    doneBtn.addEventListener('click', () => {
+      store.updateMistake(m._id, { status: 'mastered' });
+      state.practiceSelectedIds.delete(m._id);
+      renderCurrentPage();
+    });
+
+    rightBtns.append(viewOrigBtn, doneBtn);
+    foot.append(rightBtns);
+
+    card.append(head, qBody, ansDetails, foot);
+    listBox.appendChild(card);
+  });
+}
+
+// ==================== 页面 5: 孩子管理 ====================
+function renderChildrenPage() {
+  const list = document.getElementById('manage-children-list');
+  list.replaceChildren();
+
+  for (const c of store.getChildren()) {
+    const isCurrent = c._id === state.currentChildId;
+    const allChildMistakes = store.getMistakes({
+      childId: c._id,
+      semesterMode: 'all',
+      subjectId: 'all'
+    });
+    const pendingCnt = allChildMistakes.filter((m) => m.status === 'pending').length;
+    const masteredCnt = allChildMistakes.filter((m) => m.status === 'mastered').length;
+
+    const card = document.createElement('article');
+    card.className = `child-manage-card${isCurrent ? ' is-current' : ''}`;
+
+    const top = document.createElement('div');
+    top.className = 'child-manage-top';
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'child-manage-title';
+    titleWrap.textContent = c.name;
+    const gradeTag = document.createElement('span');
+    gradeTag.className = 'child-grade-tag';
+    gradeTag.textContent = `${c.current_grade}${c.current_semester}${isCurrent ? ' · 当前' : ''}`;
+    top.append(titleWrap, gradeTag);
+
+    const tb = document.createElement('div');
+    tb.className = 'child-textbooks-line';
+    tb.textContent = `教材版本：数学 ${c.textbooks?.['数学'] || '-'} · 语文 ${c.textbooks?.['语文'] || '-'} · 英语 ${c.textbooks?.['英语'] || '-'}`;
+
+    const statsLine = document.createElement('div');
+    statsLine.className = 'child-stats-line';
+    statsLine.textContent = `待攻克 ${pendingCnt} 道 · 已攻克 ${masteredCnt} 道`;
+
+    const actions = document.createElement('div');
+    actions.className = 'child-manage-actions';
+
+    if (!isCurrent) {
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'btn btn-primary btn-xs';
+      switchBtn.textContent = '设为当前查看';
+      switchBtn.addEventListener('click', () => {
+        state.currentChildId = c._id;
+        state.practiceSelectedIds.clear();
+        renderCurrentPage();
+      });
+      actions.appendChild(switchBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-secondary btn-xs';
+    editBtn.textContent = '编辑 / 升年级';
+    editBtn.addEventListener('click', () => openChildModal(c));
+    actions.appendChild(editBtn);
+
+    card.append(top, tb, statsLine, actions);
+    list.appendChild(card);
+  }
+}
+
+function openChildModal(child = null) {
+  document.getElementById('child-form-id').value = child?._id || '';
+  document.getElementById('child-form-name').value = child?.name || '';
+  document.getElementById('child-form-grade').value = child?.current_grade || '四年级';
+  document.getElementById('child-form-semester').value = child?.current_semester || '上册';
+  document.getElementById('child-form-tb-math').value = child?.textbooks?.['数学'] || '苏教版';
+  document.getElementById('child-form-tb-chinese').value = child?.textbooks?.['语文'] || '部编版';
+  document.getElementById('child-form-tb-english').value = child?.textbooks?.['英语'] || '译林版';
+  document.getElementById('dialog-child').showModal();
+}
+
+// ==================== 页面 6: AI 与字典设置 ====================
+function renderSettingsPage() {
+  if (!['kp', 'backup'].includes(state.settingsSubtab)) {
+    state.settingsSubtab = 'kp';
+  }
+  document.querySelectorAll('#settings-subtabs .u-tab').forEach((tab) => {
+    const active = tab.dataset.subtab === state.settingsSubtab;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+
+  ['kp', 'backup'].forEach((name) => {
+    document.getElementById(`subtab-${name}`).hidden = name !== state.settingsSubtab;
+  });
+
+  renderManageKpAndReasons();
+
+  const sync = store.getSyncConfig();
+  document.getElementById('input-fc-url').value = sync.fcUrl || '';
+  document.getElementById('input-user-token').value = sync.userToken || '';
+  document.getElementById('input-admin-token').value = sync.adminToken || sync.familyToken || '';
+}
+
+function renderAiConfigPanel() {
+  const cfg = store.getAiConfig();
+  document.querySelectorAll('#ai-mode-switch [data-ai-mode]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.aiMode === cfg.mode);
+  });
+
+  document.getElementById('ai-api-url').value = cfg.apiUrl || '';
+  document.getElementById('ai-api-key').value = cfg.apiKey || '';
+  document.getElementById('ai-vision-model').value = cfg.visionModel || '';
+  document.getElementById('ai-text-model').value = cfg.textModel || '';
+
+  const presetInfo = AI_PRESETS[cfg.preset];
+  document.getElementById('ai-preset-note').textContent = presetInfo ? presetInfo.note : '';
+}
+
+function renderManageKpAndReasons() {
+  const subjects = store.getSubjects();
+  if (!subjects.some((s) => s._id === state.manageSubjectId)) {
+    state.manageSubjectId = subjects[0]?._id || '';
+  }
+  const tabs = document.getElementById('manage-subject-tabs');
+  tabs.replaceChildren();
+  for (const s of subjects) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `subj-pill${s._id === state.manageSubjectId ? ' is-active' : ''}`;
+    btn.textContent = s.name;
+    btn.addEventListener('click', () => {
+      state.manageSubjectId = s._id;
+      renderManageKpAndReasons();
+    });
+    tabs.appendChild(btn);
+  }
+
+  document.getElementById('btn-delete-subject').disabled = subjects.length <= 1;
+  const activeSubj = store.getSubjectById(state.manageSubjectId);
+
+  // 知识点词库
+  const kpBox = document.getElementById('manage-kp-list');
+  kpBox.replaceChildren();
+  for (const kp of activeSubj?.knowledge_points || []) {
+    const chip = document.createElement('span');
+    chip.className = 'reason-edit-chip';
+    chip.appendChild(document.createTextNode(kp));
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '×';
+    delBtn.title = '删除知识点';
+    delBtn.addEventListener('click', () => {
+      if (store.removeKnowledgePoint(activeSubj._id, kp)) renderManageKpAndReasons();
+    });
+    chip.appendChild(delBtn);
+    kpBox.appendChild(chip);
+  }
+
+  // 错因词库
+  const tagBox = document.getElementById('manage-reasons-list');
+  tagBox.replaceChildren();
+  for (const r of activeSubj?.error_reasons || []) {
+    const chip = document.createElement('span');
+    chip.className = 'reason-edit-chip';
+    chip.appendChild(document.createTextNode(r));
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '×';
+    delBtn.title = '删除错因';
+    delBtn.addEventListener('click', () => {
+      if (store.removeErrorReason(activeSubj._id, r)) renderManageKpAndReasons();
+    });
+    chip.appendChild(delBtn);
+    tagBox.appendChild(chip);
+  }
+}
+
+// ==================== 错题详情、专注重做与单题 AI 助手 ====================
+function syncDetailTabView() {
+  const focus = state.focusMode;
+  document.getElementById('detail-tabs-bar').hidden = focus;
+  document.getElementById('scratchpad-section').hidden = !focus;
+  document.getElementById('detail-nonfocus-sections').hidden = focus;
+  document.getElementById('detail-block-question').hidden = !focus && state.detailTab !== 'analysis';
+
+  document.getElementById('detail-panel-analysis').hidden = state.detailTab !== 'analysis';
+  document.getElementById('detail-panel-variant').hidden = state.detailTab !== 'variant';
+  document.getElementById('detail-panel-ai').hidden = state.detailTab !== 'ai';
+
+  document.querySelectorAll('#detail-tabs-bar .u-tab').forEach((tab) => {
+    const active = tab.dataset.detailTab === state.detailTab;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+}
+
+function renderDetailView(mistakeId) {
+  const m = store.getMistakeById(mistakeId);
+  if (!m) {
+    switchPage(state.detailReturnPage || 'mistakes');
+    return;
+  }
+  state.currentDetailId = mistakeId;
+
+  const shell = document.getElementById('detail-shell');
+  shell.classList.toggle('is-focus-mode', state.focusMode);
+  document.getElementById('btn-toggle-focus').setAttribute('aria-pressed', String(state.focusMode));
+  document.getElementById('btn-toggle-focus').textContent = state.focusMode ? '退出专注重做' : '专注重做模式';
+  syncDetailTabView();
+
+  const subject = store.getSubjectById(m.subject_id);
+  document.getElementById('detail-dialog-title').textContent = `${subject?.name || ''} · ${m.knowledge_point || '综合知识点'}`;
+  document.getElementById('detail-badges').textContent =
+    `${m.grade_snapshot}${m.semester_snapshot} · ${m.error_reason} · ${m.difficulty || '中等'} · 已练 ${m.review_count || 0} 次`;
+
+  renderRichContent(document.getElementById('detail-question-md'), m.question_md);
+  document.getElementById('detail-wrong-note').textContent = `错因：${m.wrong_note || '暂无备注'}`;
+  renderRichContent(document.getElementById('detail-analysis-md'), m.analysis_md);
+  renderRichContent(document.getElementById('detail-variant-q-md'), m.variant_question_md || '暂无变式题');
+  renderRichContent(document.getElementById('detail-variant-a-md'), m.variant_answer_md || '暂无答案');
+
+  const statusBtn = document.getElementById('btn-toggle-status');
+  statusBtn.textContent = m.status === 'pending' ? '标记为已攻克' : '移回待攻克';
+}
+
+function openDetailDialog(mistakeId) {
+  const m = store.getMistakeById(mistakeId);
+  if (!m) return;
+  if (state.activePage !== 'detail') {
+    state.detailReturnPage = state.activePage;
+  }
+  state.currentDetailId = mistakeId;
+  state.focusMode = false;
+  state.detailTab = 'analysis';
+  document.getElementById('details-analysis').open = true;
+  document.getElementById('details-variant-answer').open = false;
+  document.getElementById('detail-ai-reply-box').hidden = true;
+  document.getElementById('detail-ai-reply-md').replaceChildren();
+  document.getElementById('input-ai-ask').value = '';
+  if (scratchpadCtrl) scratchpadCtrl.clear();
+
+  switchPage('detail');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function toggleFocusMode() {
+  state.focusMode = !state.focusMode;
+  const shell = document.getElementById('detail-shell');
+  const btn = document.getElementById('btn-toggle-focus');
+  shell.classList.toggle('is-focus-mode', state.focusMode);
+  btn.setAttribute('aria-pressed', String(state.focusMode));
+  btn.textContent = state.focusMode ? '退出专注重做' : '专注重做模式';
+  syncDetailTabView();
+}
+
+async function handleGenerateMoreVariant(difficultyMode) {
+  const m = store.getMistakeById(state.currentDetailId);
+  if (!m) return;
+  const qBox = document.getElementById('detail-variant-q-md');
+  qBox.textContent = `AI 正在命制「${difficultyMode}」变式题...`;
+  try {
+    const res = await generateMoreVariant({ mistake: m, difficultyMode });
+    store.updateMistake(m._id, {
+      variant_question_md: res.variant_question_md,
+      variant_answer_md: res.variant_answer_md
+    });
+    renderRichContent(qBox, res.variant_question_md);
+    renderRichContent(document.getElementById('detail-variant-a-md'), res.variant_answer_md);
+    document.getElementById('details-variant-answer').open = false;
+  } catch (err) {
+    renderRichContent(qBox, m.variant_question_md);
+    alert(`生成变式题失败：${err.message}`);
+  }
+}
+
+async function handleDetailAiTutor(promptType, customQuestion = '') {
+  const m = store.getMistakeById(state.currentDetailId);
+  if (!m) return;
+  const replyBox = document.getElementById('detail-ai-reply-box');
+  const replyMd = document.getElementById('detail-ai-reply-md');
+  replyBox.hidden = false;
+  replyMd.textContent = 'AI 思考中...';
+
+  try {
+    const md = await askMistakeTutor({ mistake: m, promptType, customQuestion });
+    renderRichContent(replyMd, md);
+  } catch (err) {
+    replyMd.textContent = `AI 辅助调用失败：${err.message}`;
+  }
+}
+
+function populateEditModalSubFields(subjectId, _grade, _semester, currentKp, _currentChapId, currentReason) {
+  const subject = store.getSubjectById(subjectId);
+  const kpList = document.getElementById('edit-kp-datalist');
+  kpList.replaceChildren();
+  for (const kp of subject?.knowledge_points || []) {
+    const opt = document.createElement('option');
+    opt.value = kp;
+    kpList.appendChild(opt);
+  }
+  if (currentKp !== undefined) {
+    document.getElementById('edit-kp-input').value = currentKp;
+  }
+
+  const reasonSel = document.getElementById('edit-reason-select');
+  reasonSel.replaceChildren();
+  for (const r of subject?.error_reasons || []) {
+    const opt = document.createElement('option');
+    opt.value = r;
+    opt.textContent = r;
+    if (r === currentReason) opt.selected = true;
+    reasonSel.appendChild(opt);
+  }
+}
+
+function openEditMistakeDialog() {
+  const m = store.getMistakeById(state.currentDetailId);
+  if (!m) return;
+
+  const subjSel = document.getElementById('edit-subject-select');
+  subjSel.replaceChildren();
+  for (const s of store.getSubjects()) {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === m.subject_id) opt.selected = true;
+    subjSel.appendChild(opt);
+  }
+
+  document.getElementById('edit-difficulty-select').value = m.difficulty || '中等';
+  populateEditModalSubFields(
+    m.subject_id,
+    m.grade_snapshot,
+    m.semester_snapshot,
+    m.knowledge_point || '',
+    m.chapter_id,
+    m.error_reason
+  );
+
+  document.getElementById('edit-wrong-note').value = m.wrong_note || '';
+  editEditors.question.setValue(m.question_md || '');
+
+  document.getElementById('dialog-edit-mistake').showModal();
+}
+
+// ==================== A4 错题卷打印预览 ====================
+function renderPrintPaper() {
+  const child = store.getChildById(state.currentChildId);
+  const subjectsMap = new Map(store.getSubjects().map((s) => [s._id, s.name]));
+
+  let items = [];
+  let defaultTitle = '';
+  if (state.printSource === 'mistakes') {
+    const allChild = store.getMistakes({
+      childId: state.currentChildId,
+      semesterMode: 'all',
+      subjectId: 'all'
+    });
+    items = allChild.filter((m) => state.mistakesSelectedIds.has(m._id));
+    const subjLabel = state.mistakesSubjectId === 'all' ? '全科' : subjectsMap.get(state.mistakesSubjectId) || '';
+    defaultTitle = `${child?.name || ''} · ${child?.current_grade || ''}${subjLabel}错题重做练习卷`;
+  } else {
+    const subjLabel = state.practiceSubjectId === 'all' ? '全科' : subjectsMap.get(state.practiceSubjectId) || '';
+    const pool = getPracticePool();
+    items = state.practiceSelectedIds.size > 0
+      ? pool.filter((m) => state.practiceSelectedIds.has(m._id))
+      : pool;
+    defaultTitle = `${child?.name || ''} · ${child?.current_grade || ''}${subjLabel}错题巩固练习卷`;
+  }
+
+  const customTitle = document.getElementById('input-print-title')?.value.trim();
+  const includeSpace = document.getElementById('opt-print-space').checked;
+  const includeVariants = document.getElementById('opt-print-variants').checked;
+  const includeAnswers = document.getElementById('opt-print-answers').checked;
+
+  const preview = document.getElementById('print-sheet-preview');
+  preview.replaceChildren();
+
+  const header = document.createElement('div');
+  header.className = 'paper-header';
+  const h2 = document.createElement('h2');
+  h2.textContent = customTitle || defaultTitle;
+  const meta = document.createElement('div');
+  meta.className = 'paper-meta';
+  meta.textContent = `共 ${items.length} 题  |  日期：${new Date().toLocaleDateString()}  |  姓名：________  得分：________`;
+  header.append(h2, meta);
+  preview.appendChild(header);
+
+  if (items.length === 0) {
+    const p = document.createElement('p');
+    p.textContent = '请先勾选至少一道题目后再组卷打印。';
+    preview.appendChild(p);
+  } else {
+    items.forEach((m, idx) => {
+      const itemEl = document.createElement('div');
+      itemEl.className = 'paper-item';
+
+      const head = document.createElement('div');
+      head.className = 'paper-item-head';
+      head.textContent = `第 ${idx + 1} 题  [${subjectsMap.get(m.subject_id) || ''} · ${m.knowledge_point || m.chapter_title}]`;
+      itemEl.appendChild(head);
+
+      const qBox = document.createElement('div');
+      qBox.className = 'md-content';
+      renderRichContent(qBox, m.question_md);
+      itemEl.appendChild(qBox);
+
+      if (includeSpace) {
+        const blank = document.createElement('div');
+        blank.className = 'paper-blank-space';
+        itemEl.appendChild(blank);
+      }
+
+      if (includeVariants && m.variant_question_md) {
+        const vHead = document.createElement('div');
+        vHead.className = 'paper-item-head';
+        vHead.style.marginTop = '8px';
+        vHead.textContent = `变式巩固（${idx + 1}）：`;
+        const vBox = document.createElement('div');
+        vBox.className = 'md-content';
+        renderRichContent(vBox, m.variant_question_md);
+        itemEl.append(vHead, vBox);
+        if (includeSpace) {
+          const blank2 = document.createElement('div');
+          blank2.className = 'paper-blank-space';
+          itemEl.appendChild(blank2);
+        }
+      }
+
+      preview.appendChild(itemEl);
+    });
+
+    if (includeAnswers) {
+      const ansPage = document.createElement('div');
+      ansPage.className = 'paper-answer-page';
+      const ansTitle = document.createElement('h3');
+      ansTitle.textContent = '参考答案与点拨（家长核对页）';
+      ansPage.appendChild(ansTitle);
+
+      items.forEach((m, idx) => {
+        const block = document.createElement('div');
+        block.className = 'paper-item';
+        const label = document.createElement('div');
+        label.className = 'paper-item-head';
+        label.textContent = `第 ${idx + 1} 题解析：`;
+        const ansBody = document.createElement('div');
+        ansBody.className = 'md-content';
+        renderRichContent(ansBody, m.analysis_md);
+        block.append(label, ansBody);
+        if (includeVariants && m.variant_answer_md) {
+          const hr = document.createElement('hr');
+          hr.style.border = 'none';
+          hr.style.borderTop = '1px dashed #D1D5DB';
+          hr.style.margin = '8px 0';
+          const vLabel = document.createElement('div');
+          vLabel.className = 'paper-item-head';
+          vLabel.textContent = '变式题参考答案：';
+          const vAns = document.createElement('div');
+          vAns.className = 'md-content';
+          renderRichContent(vAns, m.variant_answer_md);
+          block.append(hr, vLabel, vAns);
+        }
+        ansPage.appendChild(block);
+      });
+
+      preview.appendChild(ansPage);
+    }
+  }
+
+  document.getElementById('print-mount').replaceChildren(preview.cloneNode(true));
+}
+
+// ==================== 主题与事件绑定 ====================
+function getEffectiveTheme() {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  return meta?.content === 'dark' ? 'dark' : 'light';
+}
+
+function applyTheme(theme, persist = true) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  const colorMeta = document.querySelector('meta[name="color-scheme"]');
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (colorMeta) colorMeta.content = next;
+  if (themeColorMeta) themeColorMeta.content = next === 'light' ? '#F5F5F7' : '#000000';
+
+  const label = document.querySelector('.theme-toggle-label');
+  if (label) label.textContent = next === 'light' ? '深色外观' : '浅色外观';
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {}
+  }
+}
+
+function toggleTheme() {
+  applyTheme(getEffectiveTheme() === 'light' ? 'dark' : 'light', true);
+}
+
+function bindEvents() {
+  initDialogFallbacks();
+
+  const onChildChange = (newId) => {
+    state.currentChildId = newId;
+    state.mistakesKnowledgePoint = '';
+    state.mistakesChapterId = '';
+    state.mistakesReason = '';
+    state.practiceSelectedIds.clear();
+    renderCurrentPage();
+  };
+  document.getElementById('global-child-select').addEventListener('change', (e) => onChildChange(e.target.value));
+  document.getElementById('mobile-child-select').addEventListener('change', (e) => onChildChange(e.target.value));
+
+  document.querySelectorAll('.nav-btn, .m-nav-btn, .mobile-manage-subnav .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.page) switchPage(btn.dataset.page);
+    });
+  });
+
+  // 错题本筛选
+  document.getElementById('btn-goto-capture').addEventListener('click', () => switchPage('capture'));
+  document.getElementById('mistakes-subject-select').addEventListener('change', (e) => {
+    state.mistakesSubjectId = e.target.value;
+    state.mistakesKnowledgePoint = '';
+    state.mistakesChapterId = '';
+    state.mistakesReason = '';
+    renderMistakesPage();
+  });
+  document.getElementById('mistakes-kp-select').addEventListener('change', (e) => {
+    state.mistakesKnowledgePoint = e.target.value;
+    renderMistakesPage();
+  });
+  document.getElementById('mistakes-semester-select').addEventListener('change', (e) => {
+    state.mistakesSemesterMode = e.target.value;
+    state.mistakesChapterId = '';
+    renderMistakesPage();
+  });
+  document.getElementById('mistakes-reason-select').addEventListener('change', (e) => {
+    state.mistakesReason = e.target.value;
+    renderMistakesPage();
+  });
+  document.getElementById('btn-mistakes-more-filter').addEventListener('click', () => {
+    state.mistakesMoreOpen = !state.mistakesMoreOpen;
+    renderMistakesPage();
+  });
+  document.getElementById('btn-mistakes-paper-mode').addEventListener('click', () => {
+    state.mistakesPaperMode = !state.mistakesPaperMode;
+    renderMistakesPage();
+  });
+  document.getElementById('btn-paper-exit').addEventListener('click', () => {
+    state.mistakesPaperMode = false;
+    renderMistakesPage();
+  });
+  document.getElementById('btn-paper-select-all').addEventListener('click', () => {
+    (state.currentFilteredMistakes || []).forEach((m) => state.mistakesSelectedIds.add(m._id));
+    renderMistakesPage();
+  });
+  document.getElementById('btn-paper-clear').addEventListener('click', () => {
+    state.mistakesSelectedIds.clear();
+    renderMistakesPage();
+  });
+  document.getElementById('btn-paper-random-draw').addEventListener('click', () => {
+    const pool = [...(state.currentFilteredMistakes || [])];
+    const count = parseInt(document.getElementById('paper-draw-count').value, 10) || 8;
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    state.mistakesSelectedIds.clear();
+    pool.slice(0, count).forEach((m) => state.mistakesSelectedIds.add(m._id));
+    renderMistakesPage();
+  });
+  document.getElementById('btn-mistakes-open-print').addEventListener('click', () => {
+    state.printSource = 'mistakes';
+    renderPrintPaper();
+    document.getElementById('dialog-print').showModal();
+  });
+  document.querySelectorAll('#mistakes-status-tabs .u-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.mistakesStatus = tab.dataset.status;
+      renderMistakesPage();
+    });
+  });
+
+  // 初始化态 3 核对富文本编辑器 & 编辑弹窗富文本编辑器
+  reviewEditors = {
+    question: createRichEditor({ hostEl: document.getElementById('review-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 210 })
+  };
+
+  editEditors = {
+    question: createRichEditor({ hostEl: document.getElementById('edit-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 210 })
+  };
+
+  // 公式 & 函数图录入弹窗
+  let formulaConfirmCb = null;
+  let plotConfirmCb = null;
+  const formulaDlg = document.getElementById('dialog-formula');
+  const formulaInput = document.getElementById('input-formula-latex');
+  const formulaPreview = document.getElementById('formula-preview-box');
+  const updateFormulaPreview = () => {
+    const val = formulaInput.value.trim();
+    if (!val) {
+      formulaPreview.textContent = '预览区';
+      return;
+    }
+    const span = document.createElement('span');
+    renderMathFormulaEl(span, val);
+    formulaPreview.replaceChildren(span);
+  };
+  formulaInput.addEventListener('input', updateFormulaPreview);
+  document.querySelectorAll('#formula-template-pills [data-tpl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      formulaInput.value = btn.dataset.tpl || '';
+      updateFormulaPreview();
+      formulaInput.focus();
+    });
+  });
+  document.getElementById('form-formula').addEventListener('submit', (e) => {
+    if (e.submitter?.value === 'save' && formulaConfirmCb) {
+      formulaConfirmCb(formulaInput.value.trim());
+    }
+    formulaConfirmCb = null;
+  });
+
+  const plotDlg = document.getElementById('dialog-plot');
+  const plotExprInput = document.getElementById('input-plot-expr');
+  const plotRangeSel = document.getElementById('select-plot-range');
+  const plotPreview = document.getElementById('plot-preview-box');
+  const updatePlotPreview = () => {
+    const r = Number(plotRangeSel.value) || 6;
+    try {
+      const svg = generateFunctionPlotSvg({
+        expr: plotExprInput.value,
+        xMin: -r,
+        xMax: r,
+        yMin: -r,
+        yMax: r
+      });
+      plotPreview.innerHTML = svg;
+      plotPreview.dataset.svg = svg;
+    } catch (err) {
+      plotPreview.textContent = `表达式有误：${err.message}`;
+      delete plotPreview.dataset.svg;
+    }
+  };
+  plotExprInput.addEventListener('input', updatePlotPreview);
+  plotRangeSel.addEventListener('change', updatePlotPreview);
+  document.querySelectorAll('#plot-preset-pills [data-expr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      plotExprInput.value = btn.dataset.expr || '';
+      updatePlotPreview();
+    });
+  });
+  document.getElementById('form-plot').addEventListener('submit', (e) => {
+    if (e.submitter?.value === 'save' && plotConfirmCb && plotPreview.dataset.svg) {
+      plotConfirmCb(plotPreview.dataset.svg);
+    }
+    plotConfirmCb = null;
+  });
+
+  registerRichMediaHandlers({
+    onOpenFormula: ({ initialLatex, onConfirm }) => {
+      formulaConfirmCb = onConfirm;
+      formulaInput.value = initialLatex || '';
+      updateFormulaPreview();
+      formulaDlg.showModal();
+    },
+    onOpenPlot: ({ onConfirm }) => {
+      plotConfirmCb = onConfirm;
+      updatePlotPreview();
+      plotDlg.showModal();
+    }
+  });
+
+  // 拍错题（选图 -> 框选区域 -> 核对修改入库）
+  cropCtrl = createCropController({
+    overlayEl: document.getElementById('crop-overlay'),
+    boxEl: document.getElementById('crop-box'),
+    infoEl: document.getElementById('crop-region-info')
+  });
+
+  document.getElementById('btn-goto-ai-config').addEventListener('click', () => {
+    switchPage('ai-config');
+  });
+  document.getElementById('capture-subject-select').addEventListener('change', (e) => {
+    state.captureSubjectId = e.target.value;
+  });
+  document.getElementById('input-camera').addEventListener('change', (e) => {
+    handleImageSelected(e.target.files?.[0]);
+    e.target.value = '';
+  });
+  document.getElementById('input-album').addEventListener('change', (e) => {
+    handleImageSelected(e.target.files?.[0]);
+    e.target.value = '';
+  });
+  document.getElementById('btn-demo-photo').addEventListener('click', () => {
+    const manualSubjName = state.captureSubjectId === 'auto'
+      ? 'random'
+      : store.getSubjectById(state.captureSubjectId)?.name || '数学';
+    setCapturedImage(generateDemoExamPhoto(manualSubjName));
+  });
+  document.getElementById('btn-crop-all').addEventListener('click', () => cropCtrl?.selectAll());
+  document.getElementById('btn-rotate-img').addEventListener('click', async () => {
+    if (!state.captureImage) return;
+    const rotated = await rotateDataUrl90(state.captureImage.dataUrl);
+    state.captureImage = { ...state.captureImage, ...rotated };
+    document.getElementById('crop-source-img').src = state.captureImage.dataUrl;
+    cropCtrl?.resetDefault();
+  });
+  document.getElementById('btn-clear-img').addEventListener('click', () => {
+    state.cropDiagramMode = false;
+    setCapturedImage(null);
+  });
+  document.getElementById('btn-crop-cancel-diagram').addEventListener('click', () => {
+    state.cropDiagramMode = false;
+    setCaptureStage('review');
+  });
+  document.getElementById('btn-submit-crop').addEventListener('click', submitCropForRecognition);
+
+  // 态 3 核对修改事件
+  document.getElementById('btn-review-back-crop').addEventListener('click', () => {
+    state.cropDiagramMode = false;
+    setCaptureStage('crop');
+  });
+  document.getElementById('btn-recrop-diagram').addEventListener('click', () => {
+    if (!state.captureImage) return;
+    state.cropDiagramMode = true;
+    setCaptureStage('crop');
+    cropCtrl?.resetDefault();
+  });
+  document.getElementById('review-subject-select').addEventListener('change', (e) => {
+    const child = state.captureDraft?.child || store.getChildById(state.currentChildId);
+    populateReviewSubFields(e.target.value, child.current_grade, child.current_semester, undefined, '', '');
+  });
+  document.getElementById('btn-review-discard').addEventListener('click', () => {
+    state.captureDraft = null;
+    document.getElementById('review-crop-thumb').removeAttribute('src');
+    setCapturedImage(null);
+  });
+  document.getElementById('btn-review-save').addEventListener('click', () => saveReviewedCapture(false));
+  document.getElementById('btn-review-save-next').addEventListener('click', () => saveReviewedCapture(true));
+
+  const dropzone = document.getElementById('capture-stage-pick');
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('is-dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('is-dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      handleImageSelected(file);
+    }
+  });
+
+  // AI 诊断分析页
+  document.getElementById('btn-run-ai-diagnosis').addEventListener('click', runAiDiagnosis);
+  document.getElementById('analytics-semester-select').addEventListener('change', (e) => {
+    state.analyticsSemesterMode = e.target.value;
+    renderAnalyticsPage();
+  });
+  document.getElementById('analytics-subject-select').addEventListener('change', (e) => {
+    state.analyticsSubjectId = e.target.value;
+    renderAnalyticsPage();
+  });
+
+  // 举一反三
+  document.getElementById('btn-practice-select-all').addEventListener('click', () => {
+    getPracticePool().forEach((m) => state.practiceSelectedIds.add(m._id));
+    renderPracticePage();
+  });
+  document.getElementById('btn-practice-clear-sel').addEventListener('click', () => {
+    state.practiceSelectedIds.clear();
+    renderPracticePage();
+  });
+  document.getElementById('btn-open-print').addEventListener('click', () => {
+    state.printSource = 'practice';
+    renderPrintPaper();
+    document.getElementById('dialog-print').showModal();
+  });
+  document.getElementById('input-print-title').addEventListener('input', renderPrintPaper);
+  ['opt-print-space', 'opt-print-variants', 'opt-print-answers'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', renderPrintPaper);
+  });
+  document.getElementById('btn-do-print').addEventListener('click', () => window.print());
+
+  // 详情页、草稿板与单题 AI 助手
+  scratchpadCtrl = setupScratchpad(document.getElementById('scratchpad-canvas'));
+  document.getElementById('btn-detail-back').addEventListener('click', () => {
+    switchPage(state.detailReturnPage || 'mistakes');
+  });
+  document.getElementById('btn-toggle-focus').addEventListener('click', toggleFocusMode);
+  document.querySelectorAll('#detail-tabs-bar .u-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.detailTab = tab.dataset.detailTab || 'analysis';
+      syncDetailTabView();
+    });
+  });
+  document.querySelectorAll('.scratch-controls [data-pen]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.scratch-controls [data-pen]').forEach((b) => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      scratchpadCtrl.setMode(btn.dataset.pen);
+    });
+  });
+  document.getElementById('btn-clear-scratch').addEventListener('click', () => scratchpadCtrl.clear());
+
+  document.querySelectorAll('[data-gen-variant]').forEach((btn) => {
+    btn.addEventListener('click', () => handleGenerateMoreVariant(btn.dataset.genVariant));
+  });
+  document.getElementById('btn-ai-parent-script').addEventListener('click', () => handleDetailAiTutor('parent_script'));
+  document.getElementById('btn-ai-simple-explain').addEventListener('click', () => handleDetailAiTutor('simple_explain'));
+  document.getElementById('form-ai-ask').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('input-ai-ask');
+    const q = input.value.trim();
+    if (!q) return;
+    handleDetailAiTutor('custom', q);
+  });
+
+  document.getElementById('btn-add-review').addEventListener('click', () => {
+    const m = store.getMistakeById(state.currentDetailId);
+    if (!m) return;
+    store.updateMistake(m._id, { review_count: (m.review_count || 0) + 1 });
+    openDetailDialog(m._id);
+    renderCurrentPage();
+  });
+
+  document.getElementById('btn-toggle-status').addEventListener('click', () => {
+    const m = store.getMistakeById(state.currentDetailId);
+    if (!m) return;
+    store.updateMistake(m._id, { status: m.status === 'pending' ? 'mastered' : 'pending' });
+    switchPage(state.detailReturnPage || 'mistakes');
+  });
+
+  document.getElementById('btn-delete-mistake').addEventListener('click', async () => {
+    const ok = await askConfirm({
+      title: '删除错题',
+      message: '删除后无法恢复，确认删除这道错题吗？',
+      okText: '确认删除'
+    });
+    if (ok && state.currentDetailId) {
+      store.deleteMistake(state.currentDetailId);
+      state.practiceSelectedIds.delete(state.currentDetailId);
+      switchPage(state.detailReturnPage || 'mistakes');
+    }
+  });
+
+  document.getElementById('btn-edit-mistake').addEventListener('click', openEditMistakeDialog);
+  document.getElementById('edit-subject-select').addEventListener('change', (e) => {
+    const m = store.getMistakeById(state.currentDetailId);
+    if (!m) return;
+    populateEditModalSubFields(e.target.value, m.grade_snapshot, m.semester_snapshot, undefined, '', '');
+  });
+  document.getElementById('form-edit-mistake').addEventListener('submit', (e) => {
+    if (e.submitter?.value !== 'save') return;
+    store.updateMistake(state.currentDetailId, {
+      subject_id: document.getElementById('edit-subject-select').value,
+      knowledge_point: document.getElementById('edit-kp-input').value.trim(),
+      difficulty: document.getElementById('edit-difficulty-select').value,
+      error_reason: document.getElementById('edit-reason-select').value,
+      wrong_note: document.getElementById('edit-wrong-note').value.trim(),
+      question_md: editEditors.question.getValue() || '<p>（未填写题干）</p>'
+    });
+    openDetailDialog(state.currentDetailId);
+    renderCurrentPage();
+  });
+
+  // 孩子管理
+  document.getElementById('btn-add-child').addEventListener('click', () => openChildModal(null));
+  document.getElementById('form-child').addEventListener('submit', (e) => {
+    if (e.submitter?.value !== 'save') return;
+    const saved = store.upsertChild({
+      _id: document.getElementById('child-form-id').value || undefined,
+      name: document.getElementById('child-form-name').value.trim(),
+      current_grade: document.getElementById('child-form-grade').value,
+      current_semester: document.getElementById('child-form-semester').value,
+      textbooks: {
+        '数学': document.getElementById('child-form-tb-math').value.trim(),
+        '语文': document.getElementById('child-form-tb-chinese').value.trim(),
+        '英语': document.getElementById('child-form-tb-english').value.trim()
+      }
+    });
+    state.currentChildId = saved._id;
+    renderCurrentPage();
+  });
+
+  // 设置页子页签
+  document.querySelectorAll('#settings-subtabs .u-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.settingsSubtab = tab.dataset.subtab;
+      renderSettingsPage();
+    });
+  });
+
+  // AI 模型与 API 配置事件
+  document.querySelectorAll('#ai-mode-switch [data-ai-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      store.saveAiConfig({ mode: btn.dataset.aiMode });
+      renderAiConfigPanel();
+    });
+  });
+  document.querySelectorAll('#ai-preset-pills [data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.preset;
+      const preset = AI_PRESETS[key];
+      if (!preset) return;
+      store.saveAiConfig({
+        mode: 'api',
+        preset: key,
+        apiUrl: preset.apiUrl,
+        visionModel: preset.visionModel,
+        textModel: preset.textModel
+      });
+      renderAiConfigPanel();
+    });
+  });
+  document.getElementById('btn-toggle-key-vis').addEventListener('click', () => {
+    const inp = document.getElementById('ai-api-key');
+    const btn = document.getElementById('btn-toggle-key-vis');
+    const isPwd = inp.type === 'password';
+    inp.type = isPwd ? 'text' : 'password';
+    btn.textContent = isPwd ? '隐藏' : '显示';
+  });
+  document.getElementById('btn-save-ai-cfg').addEventListener('click', () => {
+    store.saveAiConfig({
+      apiUrl: document.getElementById('ai-api-url').value,
+      apiKey: document.getElementById('ai-api-key').value,
+      visionModel: document.getElementById('ai-vision-model').value,
+      textModel: document.getElementById('ai-text-model').value
+    });
+    document.getElementById('ai-test-result').textContent = '配置已保存！';
+  });
+  document.getElementById('btn-test-ai-conn').addEventListener('click', async () => {
+    const saved = store.saveAiConfig({
+      mode: 'api',
+      apiUrl: document.getElementById('ai-api-url').value,
+      apiKey: document.getElementById('ai-api-key').value,
+      visionModel: document.getElementById('ai-vision-model').value,
+      textModel: document.getElementById('ai-text-model').value
+    });
+    renderAiConfigPanel();
+    const resEl = document.getElementById('ai-test-result');
+    resEl.textContent = '正在探测接口连通性...';
+    try {
+      const res = await testAiConnection(saved);
+      resEl.textContent = `连接成功（耗时 ${res.latencyMs}ms，模型响应：${res.preview}）`;
+    } catch (err) {
+      resEl.textContent = `连接失败：${err.message}`;
+    }
+  });
+
+  // 学科、知识点与错因字典
+  document.getElementById('form-add-subject').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('input-new-subject');
+    const created = store.addSubject(input.value);
+    if (!created) {
+      alert('学科名称不能为空或与现有学科重复。');
+      return;
+    }
+    input.value = '';
+    state.manageSubjectId = created._id;
+    renderManageKpAndReasons();
+  });
+  document.getElementById('btn-rename-subject').addEventListener('click', () => {
+    const active = store.getSubjectById(state.manageSubjectId);
+    if (!active) return;
+    const nextName = prompt('请输入新的学科名称：', active.name);
+    if (nextName === null) return;
+    if (!store.renameSubject(active._id, nextName)) {
+      alert('名称不能为空或与其他学科重名。');
+      return;
+    }
+    renderManageKpAndReasons();
+  });
+  document.getElementById('btn-delete-subject').addEventListener('click', async () => {
+    const active = store.getSubjectById(state.manageSubjectId);
+    if (!active) return;
+    const ok = await askConfirm({
+      title: '删除学科',
+      message: `确认删除学科「${active.name}」吗？其下维护的知识点和错因标签也会一并移除。`,
+      okText: '确认删除'
+    });
+    if (!ok) return;
+    const res = store.deleteSubject(active._id);
+    if (!res.ok) {
+      alert(res.reason);
+      return;
+    }
+    state.manageSubjectId = store.getSubjects()[0]?._id || '';
+    renderManageKpAndReasons();
+  });
+
+  document.getElementById('form-add-kp').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('input-new-kp');
+    if (store.addKnowledgePoint(state.manageSubjectId, input.value)) {
+      input.value = '';
+      renderManageKpAndReasons();
+    }
+  });
+  document.getElementById('form-add-reason').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('input-new-reason');
+    if (store.addErrorReason(state.manageSubjectId, input.value)) {
+      input.value = '';
+      renderManageKpAndReasons();
+    }
+  });
+
+  // 备份与同步
+  document.getElementById('btn-save-sync').addEventListener('click', () => {
+    store.saveSyncConfig({
+      fcUrl: document.getElementById('input-fc-url').value,
+      userToken: document.getElementById('input-user-token').value,
+      adminToken: document.getElementById('input-admin-token').value
+    });
+    alert('云端接口与分级口令配置已保存在本机浏览器。');
+  });
+  document.getElementById('btn-export-json').addEventListener('click', () => {
+    const blob = new Blob([store.exportAll()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `家庭错题本备份_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById('input-import-json').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      store.importAll(text);
+      renderCurrentPage();
+      alert('数据导入恢复成功。');
+    } catch (err) {
+      alert(`导入失败：${err.message}`);
+    }
+    e.target.value = '';
+  });
+  document.getElementById('btn-reset-demo').addEventListener('click', async () => {
+    const ok = await askConfirm({
+      title: '重置演示数据',
+      message: '将清空本机修改并恢复初始四年级演示数据，确认继续吗？',
+      okText: '确认重置'
+    });
+    if (ok) {
+      store.resetDemo();
+      state.practiceSelectedIds.clear();
+      renderCurrentPage();
+    }
+  });
+
+  // 深色科技 / 浅色护眼主题切换
+  document.getElementById('btn-theme-desktop')?.addEventListener('click', toggleTheme);
+  document.getElementById('btn-theme-mobile')?.addEventListener('click', toggleTheme);
+  window.addEventListener('storage', (e) => {
+    if (e.key === THEME_STORAGE_KEY) {
+      applyTheme(e.newValue === 'dark' ? 'dark' : 'light', false);
+    }
+  });
+}
+
+function registerServiceWorker() {
+  const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!isLocal && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+applyTheme(getEffectiveTheme(), false);
+bindEvents();
+switchPage('mistakes');
+registerServiceWorker();
