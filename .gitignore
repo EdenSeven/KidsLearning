@@ -1,0 +1,19 @@
+# 本地环境变量与密钥配置（严禁同步到 GitHub）
+.env
+.env.*
+!.env.example
+*.local.*
+config.local.*
+secrets.*
+
+# 本地运行时数据（如本地联调生成的 db.json）
+server/data/
+
+# Serverless Devs 本地状态与缓存
+.s/
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

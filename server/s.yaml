@@ -1,0 +1,59 @@
+# Serverless Devs (s) 阿里云函数计算 FC 3.0 部署模板
+# 使用方式：在项目根目录执行 `s deploy -t server/s.yaml`
+edition: 3.0.0
+name: kids-learning-app
+access: default
+
+vars:
+  region: ${env('OSS_REGION') || 'cn-hangzhou'}
+  functionName: kids-learning-web
+
+resources:
+  kids_learning_fc:
+    component: fc3
+    props:
+      region: ${vars.region}
+      functionName: ${vars.functionName}
+      description: 家庭错题本（静态托管 + 双口令门禁 + OSS云同步 + AI代理）
+      runtime: custom.debian10
+      cpu: 0.25
+      memorySize: 512
+      diskSize: 512
+      timeout: 60
+      instanceConcurrency: 20
+      code: ..
+      customRuntimeConfig:
+        command:
+          - /var/fc/lang/nodejs20/bin/node
+        args:
+          - server/index.js
+        port: 9000
+      environmentVariables:
+        PORT: "9000"
+        # 双口令门禁（建议修改为自己的口令）
+        USER_TOKEN: ${env('USER_TOKEN') || 'KidStudy#2026'}
+        ADMIN_TOKEN: ${env('ADMIN_TOKEN') || 'ParentAdmin#2026!'}
+        SESSION_SECRET: ${env('SESSION_SECRET') || ''}
+        # 阿里云 OSS 私有存储（推荐填写，否则仅保存在临时实例磁盘中）
+        OSS_REGION: ${env('OSS_REGION') || 'cn-hangzhou'}
+        OSS_BUCKET: ${env('OSS_BUCKET') || ''}
+        OSS_ENDPOINT: ${env('OSS_ENDPOINT') || 'oss-cn-hangzhou-internal.aliyuncs.com'}
+        OSS_OBJECT_KEY: ${env('OSS_OBJECT_KEY') || 'kids-learning/db.json'}
+        OSS_ACCESS_KEY_ID: ${env('OSS_ACCESS_KEY_ID') || ''}
+        OSS_ACCESS_KEY_SECRET: ${env('OSS_ACCESS_KEY_SECRET') || ''}
+        # 服务端大模型托管（可选，配置后家庭设备无需各自填 Key）
+        AI_API_URL: ${env('AI_API_URL') || 'https://dashscope.aliyuncs.com/compatible-mode/v1'}
+        # AI_API_KEY: ${env('AI_API_KEY')}
+        AI_VISION_MODEL: ${env('AI_VISION_MODEL') || 'qwen-vl-max'}
+        AI_TEXT_MODEL: ${env('AI_TEXT_MODEL') || 'qwen-plus'}
+      triggers:
+        - triggerName: httpTrigger
+          triggerType: http
+          triggerConfig:
+            authType: anonymous
+            methods:
+              - GET
+              - POST
+              - PUT
+              - HEAD
+              - OPTIONS

@@ -13,6 +13,7 @@ import {
 } from './math-tools.js';
 import {
   AI_PRESETS,
+  fetchProviderModels,
   testAiConnection,
   recognizeMistakeImage,
   generateWeaknessDiagnosis,
@@ -34,7 +35,8 @@ const THEME_STORAGE_KEY = 'kids_learning_theme_v1';
 const PAGE_TITLES = {
   capture: '拍错题',
   mistakes: '错题本',
-  analytics: 'AI 诊断分析',
+  analytics: 'AI 诊断',
+  reports: '学情报表',
   practice: '举一反三',
   children: '孩子管理',
   'ai-config': '大模型配置',
@@ -68,14 +70,19 @@ const state = {
   // AI 诊断页状态
   analyticsSemesterMode: 'current',
   analyticsSubjectId: 'all',
-  analyticsRankMode: 'kp',
   isDiagnosing: false,
   diagStatus: null,
 
-  // 举一反三页状态
+  // 学情报表页状态
+  reportsSemesterMode: 'current',
+  reportsSubjectId: 'all',
+
+  // 举一反三 & 打印状态
   practiceSubjectId: 'all',
   practiceSelectedIds: new Set(),
   printSource: 'practice',
+  printMode: 'paper',
+  printDiagnosisReport: null,
 
   // 设置页状态
   settingsSubtab: 'kp',
@@ -92,6 +99,20 @@ let scratchpadCtrl = null;
 let cropCtrl = null;
 let reviewEditors = null;
 let editEditors = null;
+let progressToastTimer = null;
+
+function showProgressToast(message) {
+  const el = document.getElementById('progress-toast');
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  el.classList.add('is-visible');
+  if (progressToastTimer) clearTimeout(progressToastTimer);
+  progressToastTimer = setTimeout(() => {
+    el.classList.remove('is-visible');
+    el.hidden = true;
+  }, 3200);
+}
 
 // ==================== 原生 <dialog> 辅助（遵循 dialog & light-dismiss-a-dialog） ====================
 function initDialogFallbacks() {
@@ -177,7 +198,7 @@ function syncGlobalChildSelects() {
 
 function switchPage(pageName) {
   state.activePage = pageName;
-  document.getElementById('mobile-page-title').textContent = PAGE_TITLES[pageName] || '家庭错题本';
+  document.getElementById('mobile-page-title').textContent = PAGE_TITLES[pageName] || '知错智学';
   document.querySelector('.app-shell')?.classList.toggle('is-detail-fullscreen', pageName === 'detail');
 
   const navPage = pageName === 'detail' ? state.detailReturnPage || 'mistakes' : pageName;
@@ -209,6 +230,7 @@ function renderCurrentPage() {
   if (state.activePage === 'mistakes') renderMistakesPage();
   if (state.activePage === 'capture') renderCapturePage();
   if (state.activePage === 'analytics') renderAnalyticsPage();
+  if (state.activePage === 'reports') renderReportsPage();
   if (state.activePage === 'practice') renderPracticePage();
   if (state.activePage === 'children') renderChildrenPage();
   if (state.activePage === 'ai-config') renderAiConfigPanel();
@@ -379,32 +401,19 @@ function renderMistakesPage() {
     summary.className = 'mistake-card-summary';
     summary.textContent = richContentToPlainSummary(m.question_md);
 
-    const checkBtn = document.createElement('button');
-    checkBtn.type = 'button';
+    mainRow.append(summary);
+
     if (state.mistakesPaperMode) {
+      const checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
       checkBtn.className = `mistake-check-circle is-paper-check${isPaperSelected ? ' is-selected' : ''}`;
       checkBtn.title = isPaperSelected ? '取消选中' : '加入试卷';
       checkBtn.setAttribute('aria-label', checkBtn.title);
       checkBtn.innerHTML = isPaperSelected
         ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
         : '';
-    } else {
-      checkBtn.className = `mistake-check-circle${m.status === 'mastered' ? ' is-checked' : ''}`;
-      checkBtn.title = m.status === 'pending' ? '标记已攻克' : '移回待攻克';
-      checkBtn.setAttribute('aria-label', checkBtn.title);
-      checkBtn.innerHTML = m.status === 'mastered'
-        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
-        : '';
-      checkBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        store.updateMistake(m._id, {
-          status: m.status === 'pending' ? 'mastered' : 'pending'
-        });
-        renderCurrentPage();
-      });
+      mainRow.append(checkBtn);
     }
-
-    mainRow.append(summary, checkBtn);
 
     const metaLine = document.createElement('div');
     metaLine.className = 'mistake-card-meta-quiet';
@@ -453,10 +462,44 @@ function setCaptureStage(stage) {
   }
 }
 
+function populateModelProfileSelect(sel) {
+  if (!sel) return;
+  const cfg = store.getAiConfig();
+  sel.replaceChildren();
+
+  const demoOpt = document.createElement('option');
+  demoOpt.value = 'demo';
+  demoOpt.textContent = '本地演示模式';
+  if (cfg.mode === 'demo') demoOpt.selected = true;
+  sel.appendChild(demoOpt);
+
+  if (state.serverAiConfigured || cfg.mode === 'server') {
+    const srvOpt = document.createElement('option');
+    srvOpt.value = 'server';
+    srvOpt.textContent = '云端托管大模型（免填 Key）';
+    if (cfg.mode === 'server') srvOpt.selected = true;
+    sel.appendChild(srvOpt);
+  }
+
+  for (const p of cfg.profiles || []) {
+    const models = p.models?.length ? p.models : [p.textModel || p.visionModel].filter(Boolean);
+    for (const m of models) {
+      const opt = document.createElement('option');
+      opt.value = `${p.id}::${m}`;
+      opt.textContent = `${p.name} · ${m}`;
+      if (cfg.mode === 'api' && cfg.activeProfileId === p.id && (cfg.activeModel === m || (!cfg.activeModel && m === models[0]))) {
+        opt.selected = true;
+      }
+      sel.appendChild(opt);
+    }
+  }
+}
+
 function renderCapturePage() {
   const cfg = store.getAiConfig();
   const aiPill = document.getElementById('capture-ai-pill');
-  aiPill.textContent = cfg.mode === 'api' ? `直连 API · ${cfg.visionModel}` : '演示模式 · 点击配置 AI';
+  aiPill.textContent = cfg.mode === 'api' ? '管理模型' : (cfg.mode === 'server' ? '云端托管' : '配置 API');
+  populateModelProfileSelect(document.getElementById('capture-model-select'));
 
   setCaptureStage(state.captureStage);
 
@@ -634,6 +677,7 @@ function saveReviewedCapture(keepSourceForNext = false) {
     chapter_id: '',
     chapter_title: '综合',
     error_reason: document.getElementById('review-reason-select').value,
+    stuck_tags: Array.isArray(draft.result?.stuck_tags) ? draft.result.stuck_tags : [],
     ai_detected: Boolean(draft.result?.ai_detected),
     question_md: reviewEditors.question.getValue() || '<p>（未填写题干）</p>',
     wrong_note: document.getElementById('review-wrong-note').value.trim(),
@@ -698,24 +742,38 @@ function renderDiagStatusBar() {
 
 function renderAiDiagnosisBlock(child, scopedMistakes) {
   const cfg = store.getAiConfig();
-  const report = store.getLatestAiReport(child._id);
+  const report = store.getLatestAiReport(child._id, state.analyticsSubjectId);
   const tagEl = document.getElementById('ai-diag-model-tag');
   const metaEl = document.getElementById('ai-diag-meta');
   const bodyEl = document.getElementById('ai-diagnosis-body');
   const runBtn = document.getElementById('btn-run-ai-diagnosis');
+  const printDiagBtn = document.getElementById('btn-print-diagnosis');
 
-  tagEl.textContent = cfg.mode === 'api' ? `API · ${cfg.textModel}` : '演示 AI 诊断';
+  tagEl.textContent =
+    cfg.mode === 'api'
+      ? `API · ${cfg.activeModel || cfg.textModel}`
+      : (cfg.mode === 'server' ? '云端托管大模型' : '演示 AI 诊断');
+  populateModelProfileSelect(document.getElementById('analytics-model-select'));
   runBtn.disabled = state.isDiagnosing;
   runBtn.textContent = state.isDiagnosing ? '分析中...' : '重新诊断';
+  if (printDiagBtn) printDiagBtn.hidden = !report;
   renderDiagStatusBar();
 
   bodyEl.replaceChildren();
   if (!report) {
-    metaEl.textContent = '暂无诊断报告，点击右侧按钮生成。';
+    const subjName = state.analyticsSubjectId === 'all'
+      ? '全部学科'
+      : store.getSubjectById(state.analyticsSubjectId)?.name || '当前学科';
+    metaEl.textContent = `暂无「${subjName}」诊断报告，点击右侧按钮生成针对性分析。`;
     return;
   }
 
-  metaEl.textContent = `最近诊断：${formatDate(report.created_at)} · ${report.scope_label}`;
+  const metaParts = [`最近诊断：${formatDate(report.created_at)}`, report.scope_label];
+  if (report.stats_meta) {
+    const { total_pending: tp, sampled_count: sc } = report.stats_meta;
+    metaParts.push(sc < tp ? `全量统计 ${tp} 题 · 分层精析 ${sc} 题` : `全量分析 ${tp} 题`);
+  }
+  metaEl.textContent = metaParts.join(' · ');
 
   const summaryEl = document.createElement('div');
   summaryEl.className = 'ai-diag-summary';
@@ -726,7 +784,8 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
     const weakList = document.createElement('div');
     weakList.className = 'ai-weak-list';
 
-    report.root_causes.slice(0, 3).forEach((rc) => {
+    const kpSet = new Set(scopedMistakes.map((m) => m.knowledge_point).filter(Boolean));
+    report.root_causes.slice(0, 4).forEach((rc) => {
       const row = document.createElement('div');
       row.className = 'ai-weak-row';
 
@@ -742,11 +801,33 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       t.className = 'ai-cause-title';
       t.textContent = rc.title;
       head.append(sev, t);
+      main.appendChild(head);
 
-      const detail = document.createElement('p');
-      detail.className = 'ai-weak-detail';
-      detail.textContent = rc.detail;
-      main.append(head, detail);
+      if (rc.cause || rc.adjustment) {
+        if (rc.cause) {
+          const causeEl = document.createElement('p');
+          causeEl.className = 'ai-weak-cause';
+          const lbl = document.createElement('span');
+          lbl.className = 'ai-weak-label';
+          lbl.textContent = '薄弱根因';
+          causeEl.append(lbl, document.createTextNode(rc.cause));
+          main.appendChild(causeEl);
+        }
+        if (rc.adjustment) {
+          const adjEl = document.createElement('p');
+          adjEl.className = 'ai-weak-adjust';
+          const lbl = document.createElement('span');
+          lbl.className = 'ai-weak-label is-adjust';
+          lbl.textContent = '如何调整';
+          adjEl.append(lbl, document.createTextNode(rc.adjustment));
+          main.appendChild(adjEl);
+        }
+      } else if (rc.detail) {
+        const detail = document.createElement('p');
+        detail.className = 'ai-weak-detail';
+        detail.textContent = rc.detail;
+        main.appendChild(detail);
+      }
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
@@ -755,7 +836,7 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       filterBtn.addEventListener('click', () => {
         state.mistakesSubjectId = state.analyticsSubjectId;
         state.mistakesSemesterMode = state.analyticsSemesterMode;
-        state.mistakesKnowledgePoint = rc.knowledge_point || '';
+        state.mistakesKnowledgePoint = rc.knowledge_point && kpSet.has(rc.knowledge_point) ? rc.knowledge_point : '';
         state.mistakesChapterId = '';
         state.mistakesReason = '';
         state.mistakesStatus = 'pending';
@@ -770,17 +851,11 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
   }
 
   if (Array.isArray(report.action_plan) && report.action_plan.length > 0) {
-    const footerActions = document.createElement('div');
-    footerActions.className = 'ai-hero-footer-actions';
-
-    const planDetails = document.createElement('details');
-    planDetails.className = 'detail-accordion ai-plan-details';
-    const planSummary = document.createElement('summary');
-    planSummary.className = 'accordion-summary';
-    planSummary.textContent = `查看 7 天靶向复习处方 (${report.action_plan.length} 步)`;
-
-    const planBody = document.createElement('div');
-    planBody.className = 'accordion-body';
+    const planBox = document.createElement('div');
+    planBox.className = 'ai-plan-open-box';
+    const planTitle = document.createElement('div');
+    planTitle.className = 'ai-plan-open-title';
+    planTitle.textContent = `本周靶向调整行动（${report.action_plan.length} 步）`;
     const ol = document.createElement('ol');
     ol.className = 'ai-plan-list';
     for (const step of report.action_plan) {
@@ -788,8 +863,11 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       li.textContent = step;
       ol.appendChild(li);
     }
-    planBody.appendChild(ol);
-    planDetails.append(planSummary, planBody);
+    planBox.append(planTitle, ol);
+    bodyEl.appendChild(planBox);
+
+    const footerActions = document.createElement('div');
+    footerActions.className = 'ai-hero-footer-actions';
 
     const targetBtn = document.createElement('button');
     targetBtn.type = 'button';
@@ -802,14 +880,15 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       const idsToPrint = validTargetIds.length > 0
         ? validTargetIds
         : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
-      state.practiceSubjectId = 'all';
+      state.printMode = 'paper';
+      state.printSource = 'practice';
+      state.practiceSubjectId = state.analyticsSubjectId;
       state.practiceSelectedIds = new Set(idsToPrint);
-      switchPage('practice');
       renderPrintPaper();
       document.getElementById('dialog-print').showModal();
     });
 
-    footerActions.append(planDetails, targetBtn);
+    footerActions.appendChild(targetBtn);
     bodyEl.appendChild(footerActions);
   }
 }
@@ -858,6 +937,7 @@ async function runAiDiagnosis() {
       child,
       mistakes: scoped,
       scopeLabel,
+      subjectId: state.analyticsSubjectId,
       subjects
     });
     store.saveAiReport(report);
@@ -939,33 +1019,266 @@ function renderAnalyticsPage() {
     subjectId: state.analyticsSubjectId
   });
 
-  const allScoped = store.getMistakes({
+  const scopedMistakes = store.getMistakes({
     childId: state.currentChildId,
     semesterMode: state.analyticsSemesterMode,
-    subjectId: 'all'
+    subjectId: state.analyticsSubjectId
   });
-
-  renderAiDiagnosisBlock(child, allScoped);
 
   const totalDone = stats.pending.length + stats.mastered.length;
   const masterRate = totalDone > 0 ? Math.round((stats.mastered.length / totalDone) * 100) : 0;
   document.getElementById('analytics-inline-stats').textContent =
     `待攻克 ${stats.pending.length} · 已攻克 ${stats.mastered.length} · 攻克率 ${masterRate}%`;
 
-  const subjectsMap = new Map(store.getSubjects().map((s) => [s._id, s.name]));
+  renderAiDiagnosisBlock(child, scopedMistakes);
+}
 
-  // 1. 薄弱知识点排行
+// ==================== 页面 3.5: 学情报表 ====================
+function renderReportsPage() {
+  const subjSel = document.getElementById('reports-subject-select');
+  subjSel.replaceChildren();
+  const optAll = document.createElement('option');
+  optAll.value = 'all';
+  optAll.textContent = '全部学科';
+  subjSel.appendChild(optAll);
+  for (const s of store.getSubjects()) {
+    const opt = document.createElement('option');
+    opt.value = s._id;
+    opt.textContent = s.name;
+    if (s._id === state.reportsSubjectId) opt.selected = true;
+    subjSel.appendChild(opt);
+  }
+  document.getElementById('reports-semester-select').value = state.reportsSemesterMode;
+
+  const stats = store.getDashboardStats({
+    childId: state.currentChildId,
+    semesterMode: state.reportsSemesterMode,
+    subjectId: state.reportsSubjectId
+  });
+
+  const child = store.getChildById(state.currentChildId);
+  const totalDone = stats.pending.length + stats.mastered.length;
+  const masterRate = totalDone > 0 ? Math.round((stats.mastered.length / totalDone) * 100) : 0;
+  const stubbornCount = stats.pending.filter((m) => Number(m.review_count || 0) >= 2).length;
+  const semLabel = state.reportsSemesterMode === 'current'
+    ? `${child?.current_grade || ''}${child?.current_semester || ''}`
+    : '全部学期';
+  const subjLabel = state.reportsSubjectId === 'all'
+    ? '全部学科'
+    : store.getSubjectById(state.reportsSubjectId)?.name || '全部学科';
+  document.getElementById('reports-inline-stats').textContent = `${semLabel} · ${subjLabel}`;
+
+  // 1. 顶部 KPI 概览
+  const kpiGrid = document.getElementById('reports-kpi-grid');
+  kpiGrid.replaceChildren();
+  [
+    {
+      label: '待攻克错题',
+      value: `${stats.pending.length}`,
+      sub: '需重点复盘',
+      tone: 'is-warn',
+      icon: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/>'
+    },
+    {
+      label: '已攻克错题',
+      value: `${stats.mastered.length}`,
+      sub: '已掌握巩固',
+      tone: 'is-ok',
+      icon: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
+    },
+    {
+      label: '总体攻克率',
+      value: `${masterRate}%`,
+      sub: `共录入 ${totalDone} 题`,
+      tone: 'is-accent',
+      icon: '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>'
+    },
+    {
+      label: '顽固反复题',
+      value: `${stubbornCount}`,
+      sub: '练习 ≥2 次未攻克',
+      tone: stubbornCount > 0 ? 'is-danger' : '',
+      icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
+    }
+  ].forEach((kpi) => {
+    const card = document.createElement('div');
+    card.className = `card kpi-card ${kpi.tone}`;
+    const topRow = document.createElement('div');
+    topRow.className = 'kpi-top-row';
+    const lbl = document.createElement('div');
+    lbl.className = 'kpi-label';
+    lbl.textContent = kpi.label;
+    const iconBadge = document.createElement('span');
+    iconBadge.className = 'kpi-icon-badge';
+    iconBadge.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${kpi.icon}</svg>`;
+    topRow.append(lbl, iconBadge);
+
+    const val = document.createElement('div');
+    val.className = 'kpi-value';
+    val.textContent = kpi.value;
+    const sub = document.createElement('div');
+    sub.className = 'kpi-sub';
+    sub.textContent = kpi.sub;
+    card.append(topRow, val, sub);
+    kpiGrid.appendChild(card);
+  });
+
+  // 1.5 每日进步与攻克足迹
+  const progress = store.getChildProgressSummary(state.currentChildId);
+  const streakPill = document.getElementById('footprint-streak-pill');
+  if (streakPill) {
+    streakPill.textContent = progress.streakDays > 0
+      ? `🔥 已连续学习 ${progress.streakDays} 天`
+      : '今天练一题就开始打卡';
+  }
+  const footprintBody = document.getElementById('reports-footprint-body');
+  if (footprintBody) {
+    footprintBody.replaceChildren();
+
+    const summaryCol = document.createElement('div');
+    summaryCol.className = 'footprint-summary-col';
+
+    const todayRow = document.createElement('div');
+    todayRow.className = 'footprint-stat-line';
+    todayRow.innerHTML = `<span class="footprint-dot is-today"></span><span>今日已攻克 <strong>${progress.todayMastered}</strong> 题 · 练习 <strong>${progress.todayReviewed}</strong> 次</span>`;
+
+    const totalRow = document.createElement('div');
+    totalRow.className = 'footprint-stat-line';
+    const stubbornText = progress.stubbornMastered > 0 ? `（含 ${progress.stubbornMastered} 道多次练习才拿下的顽固题）` : '';
+    totalRow.innerHTML = `<span class="footprint-dot is-total"></span><span>累计已攻克 <strong>${progress.totalMastered}</strong> 道难题${stubbornText}</span>`;
+
+    summaryCol.append(todayRow, totalRow);
+
+    const chartWrap = document.createElement('div');
+    chartWrap.className = 'footprint-chart-wrap';
+
+    const legendRow = document.createElement('div');
+    legendRow.className = 'footprint-chart-legend';
+    legendRow.innerHTML = '<span><i class="legend-swatch is-mastered"></i>已攻克</span><span><i class="legend-swatch is-review"></i>练习次数</span>';
+
+    const chartCol = document.createElement('div');
+    chartCol.className = 'daily-bars-chart';
+    const maxVal = Math.max(1, ...progress.last7Days.map((d) => d.mastered + d.reviewed));
+
+    progress.last7Days.forEach((d) => {
+      const col = document.createElement('div');
+      col.className = 'daily-bar-col';
+      col.title = `${d.label}：攻克 ${d.mastered} 题，练习 ${d.reviewed} 次`;
+
+      const countLbl = document.createElement('span');
+      countLbl.className = 'daily-bar-num';
+      const total = d.mastered + d.reviewed;
+      countLbl.textContent = total > 0 ? String(total) : '';
+
+      const track = document.createElement('div');
+      track.className = 'daily-bar-track';
+
+      if (d.reviewed > 0) {
+        const revBar = document.createElement('div');
+        revBar.className = 'daily-bar-seg is-review';
+        revBar.style.height = `${Math.max(12, Math.round((d.reviewed / maxVal) * 100))}%`;
+        track.appendChild(revBar);
+      }
+      if (d.mastered > 0) {
+        const mastBar = document.createElement('div');
+        mastBar.className = 'daily-bar-seg is-mastered';
+        mastBar.style.height = `${Math.max(14, Math.round((d.mastered / maxVal) * 100))}%`;
+        track.appendChild(mastBar);
+      }
+
+      const dayLbl = document.createElement('span');
+      dayLbl.className = 'daily-bar-day';
+      dayLbl.textContent = d.label;
+
+      col.append(countLbl, track, dayLbl);
+      chartCol.appendChild(col);
+    });
+
+    chartWrap.append(legendRow, chartCol);
+    footprintBody.append(summaryCol, chartWrap);
+  }
+
+  // 2. 各学科掌握进度（SVG 环形仪表）
+  const subjBarsBox = document.getElementById('reports-subject-bars');
+  subjBarsBox.replaceChildren();
+  const allSemesterMistakes = store.getMistakes({
+    childId: state.currentChildId,
+    semesterMode: state.reportsSemesterMode,
+    subjectId: 'all'
+  });
+  const subjects = store.getSubjects();
+  const hasAny = allSemesterMistakes.length > 0;
+  if (!hasAny) {
+    const p = document.createElement('p');
+    p.className = 'card-sub';
+    p.textContent = '当前学期暂无错题统计数据。';
+    subjBarsBox.appendChild(p);
+  } else {
+    const ringsGrid = document.createElement('div');
+    ringsGrid.className = 'subject-rings-grid';
+    const subjPalette = ['#007AFF', '#34C759', '#AF52DE', '#FF9500', '#06B6D4'];
+    const radius = 26;
+    const circumference = 2 * Math.PI * radius;
+
+    subjects.forEach((s, idx) => {
+      const list = allSemesterMistakes.filter((m) => m.subject_id === s._id);
+      if (list.length === 0) return;
+      const pending = list.filter((m) => m.status === 'pending').length;
+      const mastered = list.filter((m) => m.status === 'mastered').length;
+      const rate = Math.round((mastered / list.length) * 100);
+      const color = subjPalette[idx % subjPalette.length];
+      const dashOffset = circumference * (1 - rate / 100);
+
+      const cardBtn = document.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.className = `subject-ring-card ${state.reportsSubjectId === s._id ? 'is-selected' : ''}`;
+
+      const ringWrap = document.createElement('div');
+      ringWrap.className = 'subject-ring-wrap';
+      ringWrap.innerHTML = `
+        <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true">
+          <circle class="subject-ring-bg" cx="34" cy="34" r="${radius}" stroke-width="6" fill="none"></circle>
+          <circle class="subject-ring-fg" cx="34" cy="34" r="${radius}" stroke-width="6" fill="none"
+            stroke="${color}" stroke-linecap="round"
+            stroke-dasharray="${circumference.toFixed(2)}"
+            stroke-dashoffset="${dashOffset.toFixed(2)}"
+            transform="rotate(-90 34 34)"></circle>
+        </svg>
+        <span class="subject-ring-pct">${rate}%</span>
+      `;
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'subject-ring-name';
+      nameEl.textContent = s.name;
+
+      const statEl = document.createElement('div');
+      statEl.className = 'subject-ring-stat';
+      statEl.textContent = `待 ${pending} · 已 ${mastered}`;
+
+      cardBtn.append(ringWrap, nameEl, statEl);
+      cardBtn.addEventListener('click', () => {
+        state.reportsSubjectId = state.reportsSubjectId === s._id ? 'all' : s._id;
+        renderReportsPage();
+      });
+      ringsGrid.appendChild(cardBtn);
+    });
+    subjBarsBox.appendChild(ringsGrid);
+  }
+
+  const subjectsMap = new Map(subjects.map((s) => [s._id, s.name]));
+
+  // 3. 薄弱知识点排行
   const kpBox = document.getElementById('weak-kp-list');
   renderRankBars(
     kpBox,
-    stats.knowledgeStats.slice(0, 6).map((k) => ({
+    stats.knowledgeStats.slice(0, 8).map((k) => ({
       ...k,
       label: `${subjectsMap.get(k.subject_id) || ''} · ${k.knowledge_point}`
     })),
     '暂无待攻克知识点。',
     (k) => {
-      state.mistakesSubjectId = state.analyticsSubjectId;
-      state.mistakesSemesterMode = state.analyticsSemesterMode;
+      state.mistakesSubjectId = state.reportsSubjectId;
+      state.mistakesSemesterMode = state.reportsSemesterMode;
       state.mistakesKnowledgePoint = k.knowledge_point;
       state.mistakesChapterId = '';
       state.mistakesReason = '';
@@ -974,7 +1287,7 @@ function renderAnalyticsPage() {
     }
   );
 
-  // 2. 错因分布
+  // 4. 错因分布（交互式 SVG 环形饼图 + 图例）
   const reasonBox = document.getElementById('reason-dist-chart');
   reasonBox.replaceChildren();
   if (stats.reasonStats.length === 0) {
@@ -983,18 +1296,94 @@ function renderAnalyticsPage() {
     p.textContent = '暂无错因统计数据。';
     reasonBox.appendChild(p);
   } else {
-    const bar = document.createElement('div');
-    bar.className = 'reason-stacked-bar';
+    const layout = document.createElement('div');
+    layout.className = 'reason-donut-layout';
+
+    const totalReasons = stats.reasonStats.reduce((sum, x) => sum + x.count, 0);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const donutWrap = document.createElement('div');
+    donutWrap.className = 'reason-donut-wrap';
+
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 180 180');
+    svg.setAttribute('class', 'reason-donut-svg');
+
+    const r = 62;
+    const c = 2 * Math.PI * r;
+    const bgCircle = document.createElementNS(svgNS, 'circle');
+    bgCircle.setAttribute('cx', '90');
+    bgCircle.setAttribute('cy', '90');
+    bgCircle.setAttribute('r', String(r));
+    bgCircle.setAttribute('fill', 'none');
+    bgCircle.setAttribute('stroke', 'var(--bg-elevated)');
+    bgCircle.setAttribute('stroke-width', '22');
+    svg.appendChild(bgCircle);
+
+    const centerBox = document.createElement('div');
+    centerBox.className = 'reason-donut-center';
+    const centerVal = document.createElement('strong');
+    centerVal.textContent = `${totalReasons} 题`;
+    const centerLbl = document.createElement('span');
+    centerLbl.textContent = '错因总计';
+    centerBox.append(centerVal, centerLbl);
+
     const legend = document.createElement('div');
     legend.className = 'reason-legend-list';
 
+    const slices = [];
+    const legendBtns = [];
+    let accLen = 0;
+
+    const resetHighlight = () => {
+      slices.forEach((s) => s.classList.remove('is-dim', 'is-hover'));
+      legendBtns.forEach((b) => b.classList.remove('is-hover'));
+      centerVal.textContent = `${totalReasons} 题`;
+      centerLbl.textContent = '错因总计';
+    };
+
+    const setHighlight = (idx, item) => {
+      slices.forEach((s, i) => {
+        s.classList.toggle('is-hover', i === idx);
+        s.classList.toggle('is-dim', i !== idx);
+      });
+      legendBtns.forEach((b, i) => b.classList.toggle('is-hover', i === idx));
+      centerVal.textContent = `${item.percent}%`;
+      centerLbl.textContent = item.reason;
+    };
+
+    const goToReason = (reason) => {
+      state.mistakesSubjectId = state.reportsSubjectId;
+      state.mistakesSemesterMode = state.reportsSemesterMode;
+      state.mistakesKnowledgePoint = '';
+      state.mistakesChapterId = '';
+      state.mistakesReason = reason;
+      state.mistakesStatus = 'pending';
+      switchPage('mistakes');
+    };
+
     stats.reasonStats.forEach((item, idx) => {
       const color = REASON_COLORS[idx % REASON_COLORS.length];
-      const seg = document.createElement('div');
-      seg.className = 'reason-segment';
-      seg.style.width = `${item.percent}%`;
-      seg.style.backgroundColor = color;
-      bar.appendChild(seg);
+      const frac = totalReasons > 0 ? item.count / totalReasons : 0;
+      const segLen = Math.max(0, frac * c);
+      const visibleLen = stats.reasonStats.length > 1 ? Math.max(2, segLen - 2.5) : segLen;
+
+      const slice = document.createElementNS(svgNS, 'circle');
+      slice.setAttribute('cx', '90');
+      slice.setAttribute('cy', '90');
+      slice.setAttribute('r', String(r));
+      slice.setAttribute('fill', 'none');
+      slice.setAttribute('stroke', color);
+      slice.setAttribute('stroke-width', '22');
+      slice.setAttribute('stroke-dasharray', `${visibleLen.toFixed(2)} ${c.toFixed(2)}`);
+      slice.setAttribute('stroke-dashoffset', (-accLen).toFixed(2));
+      slice.setAttribute('transform', 'rotate(-90 90 90)');
+      slice.setAttribute('class', 'reason-donut-slice');
+      slice.addEventListener('mouseenter', () => setHighlight(idx, item));
+      slice.addEventListener('mouseleave', resetHighlight);
+      slice.addEventListener('click', () => goToReason(item.reason));
+      svg.appendChild(slice);
+      slices.push(slice);
+      accLen += segLen;
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1012,18 +1401,16 @@ function renderAnalyticsPage() {
       pct.textContent = `${item.percent}% (${item.count})`;
 
       btn.append(nw, pct);
-      btn.addEventListener('click', () => {
-        state.mistakesSubjectId = state.analyticsSubjectId;
-        state.mistakesSemesterMode = state.analyticsSemesterMode;
-        state.mistakesKnowledgePoint = '';
-        state.mistakesChapterId = '';
-        state.mistakesReason = item.reason;
-        state.mistakesStatus = 'pending';
-        switchPage('mistakes');
-      });
+      btn.addEventListener('mouseenter', () => setHighlight(idx, item));
+      btn.addEventListener('mouseleave', resetHighlight);
+      btn.addEventListener('click', () => goToReason(item.reason));
       legend.appendChild(btn);
+      legendBtns.push(btn);
     });
-    reasonBox.append(bar, legend);
+
+    donutWrap.append(svg, centerBox);
+    layout.append(donutWrap, legend);
+    reasonBox.appendChild(layout);
   }
 }
 
@@ -1137,6 +1524,8 @@ function renderPracticePage() {
     doneBtn.addEventListener('click', () => {
       store.updateMistake(m._id, { status: 'mastered' });
       state.practiceSelectedIds.delete(m._id);
+      const p = store.getChildProgressSummary(state.currentChildId);
+      showProgressToast(`又攻克 1 道难题！今天已攻克 ${p.todayMastered} 题，累计攻克 ${p.totalMastered} 题`);
       renderCurrentPage();
     });
 
@@ -1242,8 +1631,27 @@ function renderSettingsPage() {
 
   const sync = store.getSyncConfig();
   document.getElementById('input-fc-url').value = sync.fcUrl || '';
-  document.getElementById('input-user-token').value = sync.userToken || '';
-  document.getElementById('input-admin-token').value = sync.adminToken || sync.familyToken || '';
+  document.getElementById('input-sync-token').value = sync.token || '';
+  updateSyncStatusUi(store.syncStatus);
+}
+
+function openAiProfileModal(profile = null) {
+  const isEdit = Boolean(profile);
+  document.getElementById('ai-profile-dialog-title').textContent = isEdit ? '编辑大模型配置' : '新增大模型配置';
+  document.getElementById('ai-preset-section').hidden = isEdit;
+  document.getElementById('ai-editing-profile-id').value = profile?.id || '';
+  document.getElementById('ai-editing-preset').value = profile?.preset || 'dashscope';
+  document.getElementById('ai-profile-name').value = profile?.name || '';
+  document.getElementById('ai-api-url').value = profile?.apiUrl || AI_PRESETS.dashscope.apiUrl;
+  document.getElementById('ai-api-key').value = profile?.apiKey || '';
+  document.getElementById('ai-models-input').value = (profile?.models || AI_PRESETS.dashscope.models).join(', ');
+  document.getElementById('ai-preset-note').textContent = isEdit ? '' : AI_PRESETS.dashscope.note;
+  document.getElementById('ai-test-result').textContent = '';
+
+  const keyInp = document.getElementById('ai-api-key');
+  keyInp.type = 'password';
+  document.getElementById('btn-toggle-key-vis').textContent = '显示';
+  document.getElementById('dialog-ai-profile').showModal();
 }
 
 function renderAiConfigPanel() {
@@ -1252,13 +1660,89 @@ function renderAiConfigPanel() {
     btn.classList.toggle('is-active', btn.dataset.aiMode === cfg.mode);
   });
 
-  document.getElementById('ai-api-url').value = cfg.apiUrl || '';
-  document.getElementById('ai-api-key').value = cfg.apiKey || '';
-  document.getElementById('ai-vision-model').value = cfg.visionModel || '';
-  document.getElementById('ai-text-model').value = cfg.textModel || '';
+  const listBox = document.getElementById('ai-profiles-list');
+  listBox.replaceChildren();
+  const profiles = cfg.profiles || [];
+  if (profiles.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '暂未配置任何大模型，点击右上角「+ 新增模型」添加。';
+    listBox.appendChild(empty);
+    return;
+  }
 
-  const presetInfo = AI_PRESETS[cfg.preset];
-  document.getElementById('ai-preset-note').textContent = presetInfo ? presetInfo.note : '';
+  for (const p of profiles) {
+    const isActive = cfg.mode === 'api' && cfg.activeProfileId === p.id;
+    const card = document.createElement('div');
+    card.className = `ai-profile-card${isActive ? ' is-active' : ''}`;
+
+    const main = document.createElement('div');
+    main.className = 'ai-profile-main';
+
+    const head = document.createElement('div');
+    head.className = 'ai-profile-head';
+    const nameEl = document.createElement('strong');
+    nameEl.textContent = p.name;
+    head.appendChild(nameEl);
+    if (isActive) {
+      const badge = document.createElement('span');
+      badge.className = 'brand-ai-tag';
+      badge.textContent = '当前启用';
+      head.appendChild(badge);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'ai-profile-meta';
+    const maskedKey = p.apiKey ? `${p.apiKey.slice(0, 6)}...${p.apiKey.slice(-4)}` : '未填 Key';
+    meta.textContent = `模型：${(p.models || []).join('、') || '-'} · Key：${maskedKey}`;
+
+    const urlLine = document.createElement('div');
+    urlLine.className = 'ai-profile-url';
+    urlLine.textContent = p.apiUrl || '';
+
+    main.append(head, meta, urlLine);
+
+    const actions = document.createElement('div');
+    actions.className = 'ai-profile-actions';
+
+    if (!isActive) {
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'btn btn-primary btn-xs';
+      useBtn.textContent = '启用';
+      useBtn.addEventListener('click', () => {
+        store.selectAiProfile(p.id);
+        renderAiConfigPanel();
+      });
+      actions.appendChild(useBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-secondary btn-xs';
+    editBtn.textContent = '编辑';
+    editBtn.addEventListener('click', () => openAiProfileModal(p));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger-outline btn-xs';
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', async () => {
+      const ok = await askConfirm({
+        title: '删除模型配置',
+        message: `确认删除「${p.name}」吗？`,
+        okText: '确认删除'
+      });
+      if (ok) {
+        store.deleteAiProfile(p.id);
+        renderAiConfigPanel();
+      }
+    });
+
+    actions.append(editBtn, delBtn);
+    card.append(main, actions);
+    listBox.appendChild(card);
+  }
 }
 
 function renderManageKpAndReasons() {
@@ -1355,14 +1839,24 @@ function renderDetailView(mistakeId) {
 
   const subject = store.getSubjectById(m.subject_id);
   document.getElementById('detail-dialog-title').textContent = `${subject?.name || ''} · ${m.knowledge_point || '综合知识点'}`;
-  document.getElementById('detail-badges').textContent =
-    `${m.grade_snapshot}${m.semester_snapshot} · ${m.error_reason} · ${m.difficulty || '中等'} · 已练 ${m.review_count || 0} 次`;
+  const badgeParts = [
+    `${m.grade_snapshot}${m.semester_snapshot}`,
+    m.error_reason,
+    m.difficulty || '中等',
+    `已练 ${m.review_count || 0} 次`
+  ];
+  if (Array.isArray(m.stuck_tags) && m.stuck_tags.length > 0) {
+    badgeParts.push(`卡点：${m.stuck_tags.join(' / ')}`);
+  }
+  document.getElementById('detail-badges').textContent = badgeParts.join(' · ');
 
   renderRichContent(document.getElementById('detail-question-md'), m.question_md);
   document.getElementById('detail-wrong-note').textContent = `错因：${m.wrong_note || '暂无备注'}`;
   renderRichContent(document.getElementById('detail-analysis-md'), m.analysis_md);
   renderRichContent(document.getElementById('detail-variant-q-md'), m.variant_question_md || '暂无变式题');
-  renderRichContent(document.getElementById('detail-variant-a-md'), m.variant_answer_md || '暂无答案');
+  const ansDetails = document.getElementById('details-variant-answer');
+  ansDetails.hidden = !m.variant_answer_md;
+  renderRichContent(document.getElementById('detail-variant-a-md'), m.variant_answer_md || '');
 
   const statusBtn = document.getElementById('btn-toggle-status');
   statusBtn.textContent = m.status === 'pending' ? '标记为已攻克' : '移回待攻克';
@@ -1402,7 +1896,16 @@ async function handleGenerateMoreVariant(difficultyMode) {
   const m = store.getMistakeById(state.currentDetailId);
   if (!m) return;
   const qBox = document.getElementById('detail-variant-q-md');
+  const aBox = document.getElementById('detail-variant-a-md');
+  const ansDetails = document.getElementById('details-variant-answer');
+  const genBtns = document.querySelectorAll('[data-gen-variant]');
+
+  ansDetails.open = false;
+  ansDetails.hidden = true;
+  aBox.replaceChildren();
   qBox.textContent = `AI 正在命制「${difficultyMode}」变式题...`;
+  genBtns.forEach((b) => { b.disabled = true; });
+
   try {
     const res = await generateMoreVariant({ mistake: m, difficultyMode });
     store.updateMistake(m._id, {
@@ -1410,11 +1913,16 @@ async function handleGenerateMoreVariant(difficultyMode) {
       variant_answer_md: res.variant_answer_md
     });
     renderRichContent(qBox, res.variant_question_md);
-    renderRichContent(document.getElementById('detail-variant-a-md'), res.variant_answer_md);
-    document.getElementById('details-variant-answer').open = false;
+    renderRichContent(aBox, res.variant_answer_md || '');
+    ansDetails.open = false;
+    ansDetails.hidden = !res.variant_answer_md;
   } catch (err) {
-    renderRichContent(qBox, m.variant_question_md);
+    renderRichContent(qBox, m.variant_question_md || '暂无变式题');
+    renderRichContent(aBox, m.variant_answer_md || '');
+    ansDetails.hidden = !m.variant_answer_md;
     alert(`生成变式题失败：${err.message}`);
+  } finally {
+    genBtns.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -1462,6 +1970,30 @@ function openEditMistakeDialog() {
   const m = store.getMistakeById(state.currentDetailId);
   if (!m) return;
 
+  const childSel = document.getElementById('edit-child-select');
+  childSel.replaceChildren();
+  for (const c of store.getChildren()) {
+    const opt = document.createElement('option');
+    opt.value = c._id;
+    opt.textContent = `${c.name}（${c.current_grade || ''}${c.current_semester || ''}）`;
+    if (c._id === m.child_id) opt.selected = true;
+    childSel.appendChild(opt);
+  }
+
+  const child = store.getChildById(m.child_id);
+  const gradeSel = document.getElementById('edit-grade-select');
+  const gradeVal = m.grade_snapshot || child?.current_grade || '一年级';
+  if (![...gradeSel.options].some((o) => o.value === gradeVal)) {
+    const extraOpt = document.createElement('option');
+    extraOpt.value = gradeVal;
+    extraOpt.textContent = gradeVal;
+    gradeSel.appendChild(extraOpt);
+  }
+  gradeSel.value = gradeVal;
+
+  const semSel = document.getElementById('edit-semester-select');
+  semSel.value = m.semester_snapshot || child?.current_semester || '上册';
+
   const subjSel = document.getElementById('edit-subject-select');
   subjSel.replaceChildren();
   for (const s of store.getSubjects()) {
@@ -1488,10 +2020,122 @@ function openEditMistakeDialog() {
   document.getElementById('dialog-edit-mistake').showModal();
 }
 
-// ==================== A4 错题卷打印预览 ====================
+// ==================== A4 错题卷 / 诊断报告打印预览 ====================
+function renderDiagnosisPrintSheet(preview, child, customTitle) {
+  const report = state.printDiagnosisReport || store.getLatestAiReport(child?._id, state.analyticsSubjectId);
+  const defaultTitle = `${child?.name || ''} · ${report?.scope_label || '学情'} AI 诊断报告单`;
+
+  const header = document.createElement('div');
+  header.className = 'paper-header';
+  const h2 = document.createElement('h2');
+  h2.textContent = customTitle || defaultTitle;
+  const meta = document.createElement('div');
+  meta.className = 'paper-meta';
+  const genDate = report?.created_at ? formatDate(report.created_at) : new Date().toLocaleDateString();
+  const modelText = report?.model_used || 'AI 诊断引擎';
+  meta.textContent = `学生：${child?.name || ''}（${child?.current_grade || ''}${child?.current_semester || ''}）  |  诊断日期：${genDate}  |  模型：${modelText}`;
+  header.append(h2, meta);
+  preview.appendChild(header);
+
+  if (!report) {
+    const p = document.createElement('p');
+    p.textContent = '暂无可打印的诊断报告，请先执行一次 AI 诊断。';
+    preview.appendChild(p);
+    return;
+  }
+
+  // 1. 学情总评
+  const secSummary = document.createElement('div');
+  secSummary.className = 'diag-print-section';
+  const h3Sum = document.createElement('h3');
+  h3Sum.className = 'diag-print-sec-title';
+  h3Sum.textContent = '一、学情总评';
+  const pSum = document.createElement('p');
+  pSum.className = 'diag-print-summary';
+  pSum.textContent = report.summary;
+  secSummary.append(h3Sum, pSum);
+  preview.appendChild(secSummary);
+
+  // 2. 核心薄弱点与调整方案
+  if (Array.isArray(report.root_causes) && report.root_causes.length > 0) {
+    const secCauses = document.createElement('div');
+    secCauses.className = 'diag-print-section';
+    const h3Causes = document.createElement('h3');
+    h3Causes.className = 'diag-print-sec-title';
+    h3Causes.textContent = '二、核心薄弱点与靶向调整方案';
+    secCauses.appendChild(h3Causes);
+
+    report.root_causes.forEach((rc, idx) => {
+      const box = document.createElement('div');
+      box.className = 'diag-print-cause-box';
+      const title = document.createElement('div');
+      title.className = 'diag-print-cause-title';
+      title.textContent = `${idx + 1}. [${rc.severity === 'high' ? '高优先' : '需巩固'}] ${rc.title}`;
+      box.appendChild(title);
+
+      if (rc.cause || rc.detail) {
+        const pCause = document.createElement('p');
+        pCause.className = 'diag-print-line';
+        pCause.textContent = `【薄弱根因】${rc.cause || rc.detail}`;
+        box.appendChild(pCause);
+      }
+      if (rc.adjustment) {
+        const pAdj = document.createElement('p');
+        pAdj.className = 'diag-print-line';
+        pAdj.textContent = `【如何调整】${rc.adjustment}`;
+        box.appendChild(pAdj);
+      }
+      secCauses.appendChild(box);
+    });
+    preview.appendChild(secCauses);
+  }
+
+  // 3. 本周靶向调整行动
+  if (Array.isArray(report.action_plan) && report.action_plan.length > 0) {
+    const secPlan = document.createElement('div');
+    secPlan.className = 'diag-print-section';
+    const h3Plan = document.createElement('h3');
+    h3Plan.className = 'diag-print-sec-title';
+    h3Plan.textContent = '三、本周靶向调整行动';
+    const ol = document.createElement('ol');
+    ol.className = 'diag-print-plan-list';
+    for (const step of report.action_plan) {
+      const li = document.createElement('li');
+      li.textContent = step;
+      ol.appendChild(li);
+    }
+    secPlan.append(h3Plan, ol);
+    preview.appendChild(secPlan);
+  }
+
+  const signFooter = document.createElement('div');
+  signFooter.className = 'diag-print-sign-footer';
+  signFooter.textContent = '家长签字：______________    学生复盘日期：______________    本周达成情况：□ 已达成  □ 需加练';
+  preview.appendChild(signFooter);
+}
+
 function renderPrintPaper() {
   const child = store.getChildById(state.currentChildId);
   const subjectsMap = new Map(store.getSubjects().map((s) => [s._id, s.name]));
+  const preview = document.getElementById('print-sheet-preview');
+  const titleInput = document.getElementById('input-print-title');
+  const paperOpts = document.getElementById('print-paper-only-opts');
+  const dialogTitle = document.getElementById('print-dialog-title');
+  const customTitle = titleInput?.value.trim();
+
+  preview.replaceChildren();
+
+  if (state.printMode === 'diagnosis') {
+    if (paperOpts) paperOpts.hidden = true;
+    if (dialogTitle) dialogTitle.textContent = 'A4 学情诊断报告预览';
+    if (titleInput) titleInput.placeholder = '自定义报告标题（选填，如：四年级数学期中诊断报告）';
+    renderDiagnosisPrintSheet(preview, child, customTitle);
+    return;
+  }
+
+  if (paperOpts) paperOpts.hidden = false;
+  if (dialogTitle) dialogTitle.textContent = 'A4 错题巩固卷预览';
+  if (titleInput) titleInput.placeholder = '自定义试卷标题（选填，如：期中前数学复习卷）';
 
   let items = [];
   let defaultTitle = '';
@@ -1513,13 +2157,9 @@ function renderPrintPaper() {
     defaultTitle = `${child?.name || ''} · ${child?.current_grade || ''}${subjLabel}错题巩固练习卷`;
   }
 
-  const customTitle = document.getElementById('input-print-title')?.value.trim();
   const includeSpace = document.getElementById('opt-print-space').checked;
   const includeVariants = document.getElementById('opt-print-variants').checked;
   const includeAnswers = document.getElementById('opt-print-answers').checked;
-
-  const preview = document.getElementById('print-sheet-preview');
-  preview.replaceChildren();
 
   const header = document.createElement('div');
   header.className = 'paper-header';
@@ -1716,6 +2356,7 @@ function bindEvents() {
     renderMistakesPage();
   });
   document.getElementById('btn-mistakes-open-print').addEventListener('click', () => {
+    state.printMode = 'paper';
     state.printSource = 'mistakes';
     renderPrintPaper();
     document.getElementById('dialog-print').showModal();
@@ -1827,6 +2468,17 @@ function bindEvents() {
   document.getElementById('btn-goto-ai-config').addEventListener('click', () => {
     switchPage('ai-config');
   });
+  const onQuickModelSwitch = (val) => {
+    if (val === 'demo' || val === 'server') {
+      store.saveAiConfig({ mode: val });
+    } else {
+      const [pid, ...rest] = val.split('::');
+      store.selectAiModel(pid, rest.join('::'));
+    }
+    renderCurrentPage();
+  };
+  document.getElementById('capture-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
+  document.getElementById('analytics-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
   document.getElementById('capture-subject-select').addEventListener('change', (e) => {
     state.captureSubjectId = e.target.value;
   });
@@ -1900,8 +2552,17 @@ function bindEvents() {
     }
   });
 
-  // AI 诊断分析页
+  // AI 诊断页
   document.getElementById('btn-run-ai-diagnosis').addEventListener('click', runAiDiagnosis);
+  document.getElementById('btn-print-diagnosis').addEventListener('click', () => {
+    const report = store.getLatestAiReport(state.currentChildId, state.analyticsSubjectId);
+    if (!report) return;
+    state.printMode = 'diagnosis';
+    state.printDiagnosisReport = report;
+    document.getElementById('input-print-title').value = '';
+    renderPrintPaper();
+    document.getElementById('dialog-print').showModal();
+  });
   document.getElementById('analytics-semester-select').addEventListener('change', (e) => {
     state.analyticsSemesterMode = e.target.value;
     renderAnalyticsPage();
@@ -1909,6 +2570,16 @@ function bindEvents() {
   document.getElementById('analytics-subject-select').addEventListener('change', (e) => {
     state.analyticsSubjectId = e.target.value;
     renderAnalyticsPage();
+  });
+
+  // 学情报表页
+  document.getElementById('reports-semester-select').addEventListener('change', (e) => {
+    state.reportsSemesterMode = e.target.value;
+    renderReportsPage();
+  });
+  document.getElementById('reports-subject-select').addEventListener('change', (e) => {
+    state.reportsSubjectId = e.target.value;
+    renderReportsPage();
   });
 
   // 举一反三
@@ -1921,6 +2592,7 @@ function bindEvents() {
     renderPracticePage();
   });
   document.getElementById('btn-open-print').addEventListener('click', () => {
+    state.printMode = 'paper';
     state.printSource = 'practice';
     renderPrintPaper();
     document.getElementById('dialog-print').showModal();
@@ -1969,6 +2641,8 @@ function bindEvents() {
     const m = store.getMistakeById(state.currentDetailId);
     if (!m) return;
     store.updateMistake(m._id, { review_count: (m.review_count || 0) + 1 });
+    const p = store.getChildProgressSummary(state.currentChildId);
+    showProgressToast(`练习 +1！今天已练习 ${p.todayReviewed} 次，坚持就是进步`);
     openDetailDialog(m._id);
     renderCurrentPage();
   });
@@ -1976,7 +2650,12 @@ function bindEvents() {
   document.getElementById('btn-toggle-status').addEventListener('click', () => {
     const m = store.getMistakeById(state.currentDetailId);
     if (!m) return;
-    store.updateMistake(m._id, { status: m.status === 'pending' ? 'mastered' : 'pending' });
+    const nextStatus = m.status === 'pending' ? 'mastered' : 'pending';
+    store.updateMistake(m._id, { status: nextStatus });
+    if (nextStatus === 'mastered') {
+      const p = store.getChildProgressSummary(state.currentChildId);
+      showProgressToast(`太棒了！又攻克 1 道难题，累计已攻克 ${p.totalMastered} 题`);
+    }
     switchPage(state.detailReturnPage || 'mistakes');
   });
 
@@ -1994,6 +2673,16 @@ function bindEvents() {
   });
 
   document.getElementById('btn-edit-mistake').addEventListener('click', openEditMistakeDialog);
+  document.getElementById('edit-child-select').addEventListener('change', (e) => {
+    const targetChild = store.getChildById(e.target.value);
+    if (!targetChild) return;
+    if (targetChild.current_grade) {
+      document.getElementById('edit-grade-select').value = targetChild.current_grade;
+    }
+    if (targetChild.current_semester) {
+      document.getElementById('edit-semester-select').value = targetChild.current_semester;
+    }
+  });
   document.getElementById('edit-subject-select').addEventListener('change', (e) => {
     const m = store.getMistakeById(state.currentDetailId);
     if (!m) return;
@@ -2002,6 +2691,9 @@ function bindEvents() {
   document.getElementById('form-edit-mistake').addEventListener('submit', (e) => {
     if (e.submitter?.value !== 'save') return;
     store.updateMistake(state.currentDetailId, {
+      child_id: document.getElementById('edit-child-select').value,
+      grade_snapshot: document.getElementById('edit-grade-select').value,
+      semester_snapshot: document.getElementById('edit-semester-select').value,
       subject_id: document.getElementById('edit-subject-select').value,
       knowledge_point: document.getElementById('edit-kp-input').value.trim(),
       difficulty: document.getElementById('edit-difficulty-select').value,
@@ -2040,27 +2732,39 @@ function bindEvents() {
     });
   });
 
-  // AI 模型与 API 配置事件
+  // AI 模型与 API 配置事件（新增与编辑分离）
   document.querySelectorAll('#ai-mode-switch [data-ai-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       store.saveAiConfig({ mode: btn.dataset.aiMode });
       renderAiConfigPanel();
     });
   });
+  document.getElementById('btn-add-ai-profile').addEventListener('click', () => openAiProfileModal(null));
   document.querySelectorAll('#ai-preset-pills [data-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.preset;
       const preset = AI_PRESETS[key];
       if (!preset) return;
-      store.saveAiConfig({
-        mode: 'api',
-        preset: key,
-        apiUrl: preset.apiUrl,
-        visionModel: preset.visionModel,
-        textModel: preset.textModel
-      });
-      renderAiConfigPanel();
+      document.getElementById('ai-editing-preset').value = key;
+      document.getElementById('ai-profile-name').value = preset.label;
+      document.getElementById('ai-api-url').value = preset.apiUrl;
+      document.getElementById('ai-models-input').value = (preset.models || []).join(', ');
+      document.getElementById('ai-preset-note').textContent = preset.note || '';
     });
+  });
+  document.getElementById('btn-fetch-models').addEventListener('click', async () => {
+    const resEl = document.getElementById('ai-test-result');
+    resEl.textContent = '正在从接口拉取可用模型...';
+    try {
+      const list = await fetchProviderModels({
+        apiUrl: document.getElementById('ai-api-url').value.trim(),
+        apiKey: document.getElementById('ai-api-key').value.trim()
+      });
+      document.getElementById('ai-models-input').value = list.join(', ');
+      resEl.textContent = `已拉取 ${list.length} 个模型，保存后即可在页面下拉选择。`;
+    } catch (err) {
+      resEl.textContent = `拉取失败：${err.message}`;
+    }
   });
   document.getElementById('btn-toggle-key-vis').addEventListener('click', () => {
     const inp = document.getElementById('ai-api-key');
@@ -2069,28 +2773,36 @@ function bindEvents() {
     inp.type = isPwd ? 'text' : 'password';
     btn.textContent = isPwd ? '隐藏' : '显示';
   });
-  document.getElementById('btn-save-ai-cfg').addEventListener('click', () => {
-    store.saveAiConfig({
-      apiUrl: document.getElementById('ai-api-url').value,
-      apiKey: document.getElementById('ai-api-key').value,
-      visionModel: document.getElementById('ai-vision-model').value,
-      textModel: document.getElementById('ai-text-model').value
-    });
-    document.getElementById('ai-test-result').textContent = '配置已保存！';
+  document.getElementById('form-ai-profile').addEventListener('submit', (e) => {
+    if (e.submitter?.value !== 'save') return;
+    const editingId = document.getElementById('ai-editing-profile-id').value;
+    const payload = {
+      name: document.getElementById('ai-profile-name').value.trim(),
+      preset: document.getElementById('ai-editing-preset').value || 'custom',
+      apiUrl: document.getElementById('ai-api-url').value.trim(),
+      apiKey: document.getElementById('ai-api-key').value.trim(),
+      models: document.getElementById('ai-models-input').value
+    };
+    if (editingId) {
+      store.updateAiProfile(editingId, payload);
+    } else {
+      store.addAiProfile(payload);
+    }
+    renderAiConfigPanel();
   });
   document.getElementById('btn-test-ai-conn').addEventListener('click', async () => {
-    const saved = store.saveAiConfig({
+    const modelsText = document.getElementById('ai-models-input').value;
+    const firstModel = modelsText.split(/[\n,，]+/).map((s) => s.trim()).filter(Boolean)[0] || '';
+    const draftCfg = {
       mode: 'api',
-      apiUrl: document.getElementById('ai-api-url').value,
-      apiKey: document.getElementById('ai-api-key').value,
-      visionModel: document.getElementById('ai-vision-model').value,
-      textModel: document.getElementById('ai-text-model').value
-    });
-    renderAiConfigPanel();
+      apiUrl: document.getElementById('ai-api-url').value.trim(),
+      apiKey: document.getElementById('ai-api-key').value.trim(),
+      activeModel: firstModel
+    };
     const resEl = document.getElementById('ai-test-result');
-    resEl.textContent = '正在探测接口连通性...';
+    resEl.textContent = `正在测试 ${firstModel || '模型'} 连通性...`;
     try {
-      const res = await testAiConnection(saved);
+      const res = await testAiConnection(draftCfg);
       resEl.textContent = `连接成功（耗时 ${res.latencyMs}ms，模型响应：${res.preview}）`;
     } catch (err) {
       resEl.textContent = `连接失败：${err.message}`;
@@ -2157,20 +2869,86 @@ function bindEvents() {
   });
 
   // 备份与同步
-  document.getElementById('btn-save-sync').addEventListener('click', () => {
-    store.saveSyncConfig({
-      fcUrl: document.getElementById('input-fc-url').value,
-      userToken: document.getElementById('input-user-token').value,
-      adminToken: document.getElementById('input-admin-token').value
-    });
-    alert('云端接口与分级口令配置已保存在本机浏览器。');
+  document.getElementById('btn-save-sync').addEventListener('click', async () => {
+    const fcUrl = document.getElementById('input-fc-url').value.trim();
+    const token = document.getElementById('input-sync-token').value.trim();
+    store.saveSyncConfig({ fcUrl, token });
+    try {
+      if (token) {
+        await store.loginWithToken(token);
+      }
+      const session = await store.checkAuthSession();
+      if (session.available && session.authenticated) {
+        applyAuthUi(session);
+      }
+      const res = await store.pullFromCloud();
+      if (res.ok) {
+        renderCurrentPage();
+        alert('云端同步连接成功，已同步最新数据。');
+      } else {
+        alert(`连接提示：${res.error || '请检查接口地址与口令是否正确'}`);
+      }
+    } catch (err) {
+      alert(`口令校验失败：${err.message}`);
+    }
+  });
+  document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
+    const res = await store.pullFromCloud();
+    if (res.ok) {
+      renderCurrentPage();
+      alert('已从云端拉取最新数据。');
+    } else {
+      alert(res.error || '拉取失败，请检查云端连接或登录状态。');
+    }
+  });
+  document.getElementById('btn-sync-push')?.addEventListener('click', async () => {
+    const res = await store.pushToCloud({ force: true });
+    if (res.ok) {
+      alert('已推送本机数据到云端。');
+    } else {
+      alert(res.error || '推送失败，请检查云端连接或权限。');
+    }
+  });
+  document.getElementById('form-family-unlock')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const tokenInput = document.getElementById('input-lock-token');
+    const errEl = document.getElementById('lock-error-msg');
+    const submitBtn = document.getElementById('btn-unlock-family');
+    const token = tokenInput.value.trim();
+    if (!token) return;
+    errEl.hidden = true;
+    submitBtn.disabled = true;
+    submitBtn.textContent = '解锁中...';
+    try {
+      const loginRes = await store.loginWithToken(token);
+      tokenInput.value = '';
+      const session = await store.checkAuthSession();
+      applyAuthUi({
+        authenticated: true,
+        role: loginRes.role || session.role || 'user',
+        authRequired: true,
+        aiConfigured: Boolean(session.aiConfigured)
+      });
+      await store.pullFromCloud();
+      switchPage('mistakes');
+    } catch (err) {
+      errEl.textContent = err.message || '口令错误';
+      errEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '解锁进入';
+    }
+  });
+  document.getElementById('btn-lock-app')?.addEventListener('click', async () => {
+    await store.logoutSession();
+    applyAuthUi({ authenticated: false, role: null, authRequired: true, aiConfigured: state.serverAiConfigured });
   });
   document.getElementById('btn-export-json').addEventListener('click', () => {
     const blob = new Blob([store.exportAll()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `家庭错题本备份_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `知错智学备份_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -2217,7 +2995,72 @@ function registerServiceWorker() {
   }
 }
 
-applyTheme(getEffectiveTheme(), false);
-bindEvents();
-switchPage('mistakes');
-registerServiceWorker();
+function updateSyncStatusUi(statusObj) {
+  const dot = document.getElementById('nav-sync-dot');
+  const textEl = document.getElementById('nav-sync-text');
+  const settingsStatus = document.getElementById('settings-sync-status');
+  if (dot) {
+    dot.className = 'sync-dot';
+    if (statusObj.status === 'synced') dot.classList.add('is-synced');
+    else if (statusObj.status === 'syncing') dot.classList.add('is-syncing');
+    else if (statusObj.status === 'error' || statusObj.status === 'conflict') dot.classList.add('is-error');
+  }
+  if (textEl) {
+    textEl.textContent = statusObj.message || '仅本地存储';
+  }
+  if (settingsStatus) {
+    const revText = statusObj.rev ? `（云端版本 v${statusObj.rev}）` : '';
+    settingsStatus.textContent = `当前同步状态：${statusObj.message || '仅本地存储'}${revText}`;
+  }
+}
+
+function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
+  state.serverAiConfigured = Boolean(aiConfigured);
+  const lockScreen = document.getElementById('family-lock-screen');
+  const appShell = document.querySelector('.app-shell');
+  const rolePill = document.getElementById('nav-role-pill');
+  const lockBtn = document.getElementById('btn-lock-app');
+
+  const locked = Boolean(authRequired && !authenticated);
+  if (lockScreen) lockScreen.hidden = !locked;
+  if (appShell) appShell.classList.toggle('is-locked', locked);
+  document.body.classList.toggle('is-user-role', authenticated && role === 'user');
+
+  if (rolePill) {
+    rolePill.hidden = !authenticated || !authRequired;
+    rolePill.textContent = role === 'user' ? '普通成员' : '管理员';
+  }
+  if (lockBtn) {
+    lockBtn.hidden = !authenticated || !authRequired;
+  }
+
+  // 若服务端已配置 AI Key 且本机尚未配置自定义模型，自动启用云端托管代理模式
+  if (authenticated && aiConfigured) {
+    const aiCfg = store.getAiConfig();
+    if (aiCfg.mode === 'demo' && (!aiCfg.profiles || aiCfg.profiles.length === 0)) {
+      store.saveAiConfig({ mode: 'server' });
+    }
+  }
+}
+
+async function bootstrapApp() {
+  applyTheme(getEffectiveTheme(), false);
+  store.onSyncStatus(updateSyncStatusUi);
+  bindEvents();
+  registerServiceWorker();
+
+  const session = await store.checkAuthSession();
+  if (!session.available) {
+    applyAuthUi({ authenticated: true, role: 'admin', authRequired: false, aiConfigured: false });
+    switchPage('mistakes');
+    return;
+  }
+
+  applyAuthUi(session);
+  if (session.authenticated) {
+    await store.pullFromCloud();
+    switchPage('mistakes');
+  }
+}
+
+bootstrapApp();

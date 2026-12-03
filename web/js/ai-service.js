@@ -6,36 +6,37 @@ export const AI_PRESETS = {
   dashscope: {
     label: '阿里云百炼（通义千问）',
     apiUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    visionModel: 'qwen-vl-max',
-    textModel: 'qwen-plus',
+    models: ['qwen-vl-max', 'qwen-plus', 'qwen-max'],
     note: '国内直连、支持视觉识图与 JSON 模式，性价比高。'
   },
   deepseek: {
     label: 'DeepSeek 官方',
     apiUrl: 'https://api.deepseek.com/v1',
-    visionModel: 'deepseek-chat',
-    textModel: 'deepseek-chat',
-    note: '推理分析强；注意 DeepSeek 官方接口暂不支持图片输入，识图建议配百炼或豆包。'
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    note: '推理分析强；注意 DeepSeek 官方接口暂不支持图片输入。'
   },
   ark: {
     label: '火山引擎（豆包）',
     apiUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    visionModel: 'doubao-1-5-vision-pro-32k',
-    textModel: 'doubao-1-5-pro-32k',
+    models: ['doubao-1-5-vision-pro-32k', 'doubao-1-5-pro-32k'],
     note: '需在控制台填写对应推理接入点 Endpoint ID 或模型名。'
   },
   xiaomi: {
     label: '小米 MiMo',
     apiUrl: 'https://api.xiaomimimo.com/v1',
-    visionModel: 'mimo-v2.6-pro',
-    textModel: 'mimo-v2.6-flash',
-    note: '支持小米开放平台按量 Key（sk-）；文本诊断默认用 mimo-v2.6-flash 更快；Token Plan 套餐请将 URL 改为 https://token-plan-cn.xiaomimimo.com/v1。'
+    models: ['mimo-v2.6-pro', 'mimo-v2.6-flash', 'mimo-v2.5-pro'],
+    note: '支持小米开放平台按量 Key（sk-）；Token Plan 套餐请将 URL 改为 https://token-plan-cn.xiaomimimo.com/v1。'
+  },
+  hunyuan: {
+    label: '腾讯混元',
+    apiUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+    models: ['hunyuan-vision', 'hunyuan-turbos-latest'],
+    note: '腾讯云混元 OpenAI 兼容接口，支持视觉识图（hunyuan-vision）与高速推理（hunyuan-turbos-latest）。'
   },
   openai: {
     label: 'OpenAI / 兼容中转站',
     apiUrl: 'https://api.openai.com/v1',
-    visionModel: 'gpt-4o-mini',
-    textModel: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o'],
     note: '支持标准 OpenAI Chat Completions 与视觉格式。'
   }
 };
@@ -64,42 +65,77 @@ function extractJsonObject(rawText) {
   }
 }
 
-async function callOpenAICompatible({ apiUrl, apiKey, model, messages, jsonMode = false, maxTokens = 1600, timeoutMs = 60000 }) {
-  if (!apiUrl || !apiKey || !model) {
-    throw new Error('请先在左侧「大模型配置」填写接口地址、API Key 和模型名称');
-  }
-  const endpoint = `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
-  const body = {
-    model,
-    messages,
-    temperature: 0.3,
-    max_tokens: maxTokens
-  };
-  if (jsonMode) {
-    body.response_format = { type: 'json_object' };
-  }
-
+async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, timeoutMs = 60000, allowReasoningFallback = false }) {
+  const cfg = store.getAiConfig();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let res;
-  try {
-    res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      throw new Error(`请求超时（>${Math.round(timeoutMs / 1000)}秒），建议在「大模型配置」切换更快的模型（如 mimo-v2.6-flash / qwen-plus）`);
+  if (cfg.mode === 'server') {
+    try {
+      res = await fetch(`${store._apiBase()}/api/ai/chat`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ modelType, messages, jsonMode, maxTokens, temperature: 0.3 }),
+        signal: controller.signal
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err?.name === 'AbortError') {
+        throw new Error(`云端模型请求超时（>${Math.round(timeoutMs / 1000)}秒），请稍后重试`);
+      }
+      throw new Error(`云端代理请求失败：${err.message}`);
+    } finally {
+      clearTimeout(timer);
     }
-    throw new Error(`网络请求失败（若遇 CORS 跨域拦截，请改用支持跨域的接口或接入后端代理）：${err.message}`);
-  } finally {
-    clearTimeout(timer);
+  } else {
+    if (!apiUrl || !apiKey || !model) {
+      clearTimeout(timer);
+      throw new Error('请先在左侧「大模型配置」填写接口地址、API Key 和模型名称');
+    }
+    const endpoint = `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
+    const body = {
+      model,
+      messages,
+      temperature: 0.3,
+      max_tokens: maxTokens
+    };
+    if (jsonMode) {
+      body.response_format = { type: 'json_object' };
+    }
+
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        clearTimeout(timer);
+        throw new Error(`请求超时（>${Math.round(timeoutMs / 1000)}秒），建议在「大模型配置」切换更快的模型（如 mimo-v2.6-flash / qwen-plus）`);
+      }
+      // 浏览器直连被 CORS 拦截时，自动回退同源 /api/ai-proxy 转发
+      try {
+        res = await fetch(`${store._apiBase()}/api/ai-proxy`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ targetUrl: endpoint, method: 'POST', apiKey, payload: body }),
+          signal: controller.signal
+        });
+      } catch {
+        clearTimeout(timer);
+        throw new Error(`网络请求失败（直连遇 CORS 拦截，且本地代理不可用）：${err.message}`);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   if (!res.ok) {
@@ -108,11 +144,46 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, messages, jsonMode 
   }
 
   const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content;
+  const message = data?.choices?.[0]?.message;
+  const content = message?.content;
+  const reasoning = message?.reasoning_content;
   if (!content) {
+    if (allowReasoningFallback && reasoning) {
+      return reasoning;
+    }
+    if (reasoning) {
+      throw new Error('模型思考过程耗尽了输出长度，未生成正文内容，请重试或切换非思考模型');
+    }
     throw new Error('模型返回内容为空');
   }
   return content;
+}
+
+export async function fetchProviderModels({ apiUrl, apiKey }) {
+  if (!apiUrl || !apiKey) {
+    throw new Error('请先填写 API Base URL 和 API Key');
+  }
+  const endpoint = `${apiUrl.replace(/\/+$/, '')}/models`;
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+  } catch {
+    res = await fetch(`${store._apiBase()}/api/ai-proxy`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ targetUrl: endpoint, method: 'GET', apiKey })
+    });
+  }
+  if (!res.ok) {
+    throw new Error(`接口返回 ${res.status}，请手动输入模型列表`);
+  }
+  const data = await res.json();
+  const list = Array.isArray(data?.data) ? data.data.map((item) => item.id).filter(Boolean) : [];
+  if (list.length === 0) throw new Error('接口未返回模型列表，请手动填写');
+  return list;
 }
 
 export async function testAiConnection(cfg) {
@@ -120,10 +191,11 @@ export async function testAiConnection(cfg) {
   const reply = await callOpenAICompatible({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
-    model: cfg.textModel || cfg.visionModel,
+    model: cfg.activeModel || cfg.models?.[0] || cfg.textModel || cfg.visionModel,
     messages: [{ role: 'user', content: '请回复 OK 两个字母即可。' }],
     jsonMode: false,
-    maxTokens: 16
+    maxTokens: 512,
+    allowReasoningFallback: true
   });
   const ms = Math.round(performance.now() - start);
   return { ok: true, latencyMs: ms, preview: reply.slice(0, 30) };
@@ -155,6 +227,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       chapter_id: chap._id,
       chapter_title: chap.title,
       error_reason: subject.error_reasons[1] || subject.error_reasons[0],
+      stuck_tags: ['人物角色混淆', '课文细节记忆偏差'],
       difficulty: '中等',
       ai_detected: manualSubjectId === 'auto',
       question_md: `根据课文《西门豹治邺》内容填空：\n\n西门豹巧用妙计，假装说河神娶媳妇不满意，惩治了（ ）和（ ），破除了迷信。`,
@@ -173,6 +246,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       chapter_id: chap._id,
       chapter_title: chap.title,
       error_reason: subject.error_reasons[0],
+      stuck_tags: ['字母组合漏拼'],
       difficulty: '基础',
       ai_detected: manualSubjectId === 'auto',
       question_md: `根据中文提示完成句子：\n\n— What subjects do you like, Bobby?\n— I like _______ (科学) and _______ (体育).`,
@@ -193,6 +267,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       chapter_id: chap._id,
       chapter_title: chap.title,
       error_reason: '数量关系卡壳',
+      stuck_tags: ['差倍少减1份', '份数关系建模'],
       difficulty: '中等',
       ai_detected: manualSubjectId === 'auto',
       question_md: `小红有 \`36\` 张邮票，小明的邮票张数是小红的 \`3\` 倍，小明比小红多多少张邮票？`,
@@ -209,6 +284,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
     chapter_id: chap._id,
     chapter_title: chap.title,
     error_reason: '数量关系卡壳',
+    stuck_tags: ['漏乘总价数量', '列表对齐缺失'],
     difficulty: '中等',
     ai_detected: manualSubjectId === 'auto',
     question_md: `买 \`3\` 个足球和 \`4\` 个篮球一共用去 \`430\` 元，每个足球 \`60\` 元，每个篮球多少元？（先列表整理条件，再列式解答）`,
@@ -224,7 +300,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
  */
 export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, child, manualSubjectId, userHint, subjects, chapters }) {
   const cfg = store.getAiConfig();
-  if (cfg.mode !== 'api') {
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(1300);
     return pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint, subjects, chapters });
   }
@@ -262,6 +338,7 @@ ${JSON.stringify(candidateChapters)}
   "chapter_id": "从候选单元中选择最匹配的 chapter_id（没有则空字符串）",
   "chapter_title": "匹配的单元标题",
   "error_reason": "必须严格从对应学科的 error_reasons 中选择 1 项",
+  "stuck_tags": ["1-3个不超过8字的精细思维卡点标签，例如：试商偏大未调商、边界词漏读、漏求单一量、时间介词混用"],
   "difficulty": "基础 | 中等 | 拔高",
   "question_md": "干净无涂改的题干富文本 HTML（使用 <p><strong><u><table><pre><code> 等语义标签；乘除用 × ÷，角度用 °，禁止出现'见下图'字样，若有图请用文字或表格精确描述）",
   "wrong_note": "一句话概括孩子错在哪里",
@@ -274,6 +351,7 @@ ${JSON.stringify(candidateChapters)}
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
     model: cfg.visionModel,
+    modelType: 'vision',
     jsonMode: true,
     maxTokens: 2000,
     messages: [
@@ -295,6 +373,9 @@ ${JSON.stringify(candidateChapters)}
     chapter_id: parsed.chapter_id || '',
     chapter_title: parsed.chapter_title || '综合/跨单元拓展',
     error_reason: parsed.error_reason || matchedSubj.error_reasons[0],
+    stuck_tags: Array.isArray(parsed.stuck_tags)
+      ? parsed.stuck_tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 3)
+      : [],
     difficulty: parsed.difficulty || '中等',
     ai_detected: manualSubjectId === 'auto',
     question_md: parsed.question_md || '题干解析失败，请点击编辑补充。',
@@ -305,45 +386,291 @@ ${JSON.stringify(candidateChapters)}
   };
 }
 
+function toPlainSnippet(raw, maxLen = 80) {
+  const text = String(raw || '')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' [图形] ')
+    .replace(/<img[^>]*>/gi, ' [图片] ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
+}
+
+function buildDiagnosisAnalytics(mistakes, subjectsMap) {
+  const activeList = mistakes.filter((m) => m.status === 'pending');
+  const masteredCount = mistakes.length - activeList.length;
+  const now = Date.now();
+  const dayMs = 86400000;
+
+  const subjectStatsMap = new Map();
+  const kpStatsMap = new Map();
+  const stuckTagStatsMap = new Map();
+  const reasonCounts = new Map();
+  const difficultyCounts = new Map();
+  let stubbornCount = 0;
+  let recent7dCount = 0;
+  let taggedPendingCount = 0;
+
+  for (const m of mistakes) {
+    const subjName = subjectsMap.get(m.subject_id) || '未知学科';
+    if (!subjectStatsMap.has(subjName)) {
+      subjectStatsMap.set(subjName, { subject: subjName, pending: 0, mastered: 0 });
+    }
+    const sStat = subjectStatsMap.get(subjName);
+    if (m.status === 'pending') sStat.pending += 1;
+    else sStat.mastered += 1;
+
+    const kp = m.knowledge_point || '综合知识点';
+    if (!kpStatsMap.has(kp)) {
+      kpStatsMap.set(kp, {
+        knowledge_point: kp,
+        subject: subjName,
+        pending: 0,
+        mastered: 0,
+        stubborn_count: 0,
+        review_sum: 0,
+        reasons: new Map()
+      });
+    }
+    const kStat = kpStatsMap.get(kp);
+    if (m.status === 'pending') {
+      kStat.pending += 1;
+      const rc = Number(m.review_count || 0);
+      kStat.review_sum += rc;
+      if (rc >= 1) {
+        kStat.stubborn_count += 1;
+        stubbornCount += 1;
+      }
+      const reason = m.error_reason || '未分类';
+      kStat.reasons.set(reason, (kStat.reasons.get(reason) || 0) + 1);
+      reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1);
+
+      const tags = Array.isArray(m.stuck_tags) ? m.stuck_tags.filter(Boolean) : [];
+      if (tags.length > 0) {
+        taggedPendingCount += 1;
+        for (const tag of tags) {
+          if (!stuckTagStatsMap.has(tag)) {
+            stuckTagStatsMap.set(tag, {
+              tag,
+              count: 0,
+              stubborn_count: 0,
+              knowledge_points: new Set()
+            });
+          }
+          const tStat = stuckTagStatsMap.get(tag);
+          tStat.count += 1;
+          if (rc >= 1) tStat.stubborn_count += 1;
+          tStat.knowledge_points.add(kp);
+        }
+      }
+
+      const diff = m.difficulty || '中等';
+      difficultyCounts.set(diff, (difficultyCounts.get(diff) || 0) + 1);
+
+      if (m.created_at && now - new Date(m.created_at).getTime() <= 7 * dayMs) {
+        recent7dCount += 1;
+      }
+    } else {
+      kStat.mastered += 1;
+    }
+  }
+
+  const kpRanking = [...kpStatsMap.values()]
+    .filter((k) => k.pending > 0)
+    .sort((a, b) => b.pending - a.pending || b.stubborn_count - a.stubborn_count)
+    .map((k) => ({
+      knowledge_point: k.knowledge_point,
+      subject: k.subject,
+      pending: k.pending,
+      mastered: k.mastered,
+      stubborn_count: k.stubborn_count,
+      avg_review_count: Number((k.review_sum / k.pending).toFixed(1)),
+      top_reasons: [...k.reasons.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([r, c]) => `${r}(${c})`)
+    }));
+
+  const stuckTagRanking = [...stuckTagStatsMap.values()]
+    .sort((a, b) => b.count - a.count || b.stubborn_count - a.stubborn_count)
+    .slice(0, 15)
+    .map((t) => ({
+      tag: t.tag,
+      count: t.count,
+      stubborn_count: t.stubborn_count,
+      knowledge_points: [...t.knowledge_points].slice(0, 3)
+    }));
+
+  const reasonDistribution = [...reasonCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, count]) => ({
+      reason,
+      count,
+      pct: activeList.length ? Math.round((count / activeList.length) * 100) : 0
+    }));
+
+  return {
+    overview: {
+      total_scoped: mistakes.length,
+      total_pending: activeList.length,
+      total_mastered: masteredCount,
+      mastery_rate: mistakes.length ? `${Math.round((masteredCount / mistakes.length) * 100)}%` : '0%',
+      stubborn_pending: stubbornCount,
+      recent_7d_pending: recent7dCount,
+      tagged_pending_count: taggedPendingCount
+    },
+    subject_breakdown: [...subjectStatsMap.values()].map((s) => ({
+      ...s,
+      mastery_rate: s.pending + s.mastered ? `${Math.round((s.mastered / (s.pending + s.mastered)) * 100)}%` : '0%'
+    })),
+    top_stuck_tags: stuckTagRanking,
+    top_weak_knowledge_points: kpRanking.slice(0, 15),
+    error_reason_distribution: reasonDistribution,
+    difficulty_distribution: Object.fromEntries(difficultyCounts)
+  };
+}
+
+function selectRepresentativeMistakes(activeList, topWeakKps, topStuckTags, subjectsMap, maxSamples = 36) {
+  const sortPriority = (a, b) =>
+    Number(b.review_count || 0) - Number(a.review_count || 0) ||
+    new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+
+  let selected = [];
+  if (activeList.length <= maxSamples) {
+    selected = [...activeList].sort(sortPriority);
+  } else {
+    const pickedIds = new Set();
+    const byKp = new Map();
+    const byTag = new Map();
+    for (const m of activeList) {
+      const kp = m.knowledge_point || '综合知识点';
+      if (!byKp.has(kp)) byKp.set(kp, []);
+      byKp.get(kp).push(m);
+      for (const tag of Array.isArray(m.stuck_tags) ? m.stuck_tags : []) {
+        if (!byTag.has(tag)) byTag.set(tag, []);
+        byTag.get(tag).push(m);
+      }
+    }
+    for (const arr of byKp.values()) arr.sort(sortPriority);
+    for (const arr of byTag.values()) arr.sort(sortPriority);
+
+    // 1. 先覆盖高频思维卡点标签（Top 8 卡点各至少抽 1 题）
+    for (const tagInfo of (topStuckTags || []).slice(0, 8)) {
+      if (selected.length >= maxSamples) break;
+      const pool = byTag.get(tagInfo.tag) || [];
+      const pick = pool.find((m) => !pickedIds.has(m._id));
+      if (pick) {
+        pickedIds.add(pick._id);
+        selected.push(pick);
+      }
+    }
+
+    // 2. 再按高频薄弱知识点分层抽样（覆盖前 10 个薄弱知识点）
+    const totalPending = activeList.length;
+    for (const kpInfo of topWeakKps.slice(0, 10)) {
+      if (selected.length >= maxSamples) break;
+      const pool = byKp.get(kpInfo.knowledge_point) || [];
+      const quota = Math.min(pool.length, Math.max(2, Math.round((kpInfo.pending / totalPending) * maxSamples)));
+      let added = 0;
+      for (let i = 0; i < pool.length && added < quota && selected.length < maxSamples; i += 1) {
+        if (!pickedIds.has(pool[i]._id)) {
+          pickedIds.add(pool[i]._id);
+          selected.push(pool[i]);
+          added += 1;
+        }
+      }
+    }
+
+    // 3. 剩余名额按“反复出错次数 + 最近录入”补齐
+    const rest = [...activeList].filter((m) => !pickedIds.has(m._id)).sort(sortPriority);
+    for (const m of rest) {
+      if (selected.length >= maxSamples) break;
+      pickedIds.add(m._id);
+      selected.push(m);
+    }
+  }
+
+  return selected.map((m) => ({
+    id: m._id,
+    subject: subjectsMap.get(m.subject_id) || '',
+    knowledge_point: m.knowledge_point || '综合知识点',
+    chapter: m.chapter_title || '',
+    error_reason: m.error_reason || '',
+    stuck_tags: Array.isArray(m.stuck_tags) ? m.stuck_tags : [],
+    difficulty: m.difficulty || '中等',
+    review_count: Number(m.review_count || 0),
+    wrong_note: m.wrong_note || '',
+    question_snippet: toPlainSnippet(m.question_md, 80)
+  }));
+}
+
 /**
- * 2. AI 深度学情诊断：交叉分析错题集，挖掘跨单元薄弱点 + 7 天复习处方 + 靶向推荐题
+ * 2. AI 深度学情诊断：入库卡点标签全量聚合 + 分层代表性抽样（Plan C + Plan A）
  */
-export async function generateWeaknessDiagnosis({ child, mistakes, scopeLabel, subjects }) {
+export async function generateWeaknessDiagnosis({ child, mistakes, scopeLabel, subjectId = 'all', subjects }) {
   const cfg = store.getAiConfig();
   const subjectsMap = new Map(subjects.map((s) => [s._id, s.name]));
+  const normalizedSubjectId = subjectId || 'all';
+  const isSingleSubject = normalizedSubjectId !== 'all';
+  const targetSubjectName = isSingleSubject ? (subjectsMap.get(normalizedSubjectId) || '该学科') : '全学科';
   const activeList = mistakes.filter((m) => m.status === 'pending');
+  const activeIdSet = new Set(activeList.map((m) => m._id));
+  const fullStats = buildDiagnosisAnalytics(mistakes, subjectsMap);
+  const sampledItems = selectRepresentativeMistakes(
+    activeList,
+    fullStats.top_weak_knowledge_points,
+    fullStats.top_stuck_tags,
+    subjectsMap,
+    36
+  );
+  const statsMeta = {
+    total_scoped: mistakes.length,
+    total_pending: activeList.length,
+    total_mastered: fullStats.overview.total_mastered,
+    sampled_count: sampledItems.length
+  };
 
-  if (cfg.mode !== 'api') {
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(1100);
-    // 基于当前真实筛选出的待攻克错题动态聚合诊断结论
     const kpGroups = new Map();
     for (const m of activeList) {
       const kp = m.knowledge_point || '综合知识点';
       if (!kpGroups.has(kp)) kpGroups.set(kp, []);
       kpGroups.get(kp).push(m);
     }
-    const sortedKp = [...kpGroups.entries()].sort((a, b) => b[1].length - a[1].length);
 
-    const rootCauses = sortedKp.slice(0, 3).map(([kp, items], idx) => ({
-      title: `${kp}（${subjectsMap.get(items[0].subject_id) || ''} · 关联 ${items.length} 道错题）`,
-      severity: idx === 0 ? 'high' : 'medium',
-      knowledge_point: kp,
-      detail: `主要失分集中在「${items[0].error_reason}」：${items.map((x) => x.wrong_note).filter(Boolean).slice(0, 2).join('；') || '建议先拆解概念与已知条件再作答。'}`,
-      mistake_ids: items.map((x) => x._id)
-    }));
+    const rootCauses = fullStats.top_weak_knowledge_points.slice(0, 3).map((kpInfo, idx) => {
+      const items = kpGroups.get(kpInfo.knowledge_point) || [];
+      const notes = items.map((x) => x.wrong_note).filter(Boolean).slice(0, 2).join('；');
+      const cause = `主要失分集中在「${kpInfo.top_reasons.join('、') || '基础概念'}」${kpInfo.stubborn_count ? `，其中 ${kpInfo.stubborn_count} 题多次练习仍未攻克` : ''}${notes ? `（典型错因：${notes}）` : ''}。`;
+      const adjustment = `每天安排 10 分钟专项复盘：先让孩子用笔圈出题干关键条件并口述「已知什么、求什么」，再重做该知识点错题；做对后口头讲清解题步骤才算过关。`;
+      return {
+        title: `${kpInfo.knowledge_point}（${kpInfo.subject} · ${kpInfo.pending} 题待攻克）`,
+        severity: idx === 0 ? 'high' : 'medium',
+        knowledge_point: kpInfo.knowledge_point,
+        cause,
+        adjustment,
+        detail: `${cause} 调整建议：${adjustment}`,
+        mistake_ids: items.map((x) => x._id)
+      };
+    });
 
-    const targetIds = activeList.slice(0, 4).map((m) => m._id);
-    const topKpNames = sortedKp.slice(0, 3).map(([kp]) => kp).join('、') || '基础巩固';
+    const targetIds = sampledItems.slice(0, 4).map((m) => m.id);
+    const topKpNames = fullStats.top_weak_knowledge_points.slice(0, 3).map((k) => k.knowledge_point).join('、') || '基础巩固';
+    const topTagNames = fullStats.top_stuck_tags.slice(0, 3).map((t) => t.tag).join('、');
 
     return {
       child_id: child._id,
+      subject_id: normalizedSubjectId,
       scope_label: scopeLabel,
       model_used: '演示诊断引擎（可在设置页绑定真实 API）',
-      summary: `${child.name}在「${scopeLabel}」共有 ${activeList.length} 道待攻克错题，核心薄弱知识点集中在：${topKpNames}。建议先突破高频知识点，再做变式验收。`,
+      stats_meta: statsMeta,
+      summary: `${child.name}在「${scopeLabel}」共录入 ${mistakes.length} 题（待攻克 ${activeList.length} 题，已攻克率 ${fullStats.overview.mastery_rate}），核心薄弱点集中在：${topKpNames}${topTagNames ? `；高频微观卡点为：${topTagNames}` : ''}。`,
       root_causes: rootCauses,
       action_plan: [
-        `第 1-2 天：重点攻克「${sortedKp[0]?.[0] || '核心薄弱点'}」，要求孩子口述解题思路后再动笔。`,
-        `第 3-4 天：集中训练「${sortedKp[1]?.[0] || '审题与计算'}」，做题时用笔圈出关键数量词或边界词。`,
+        `第 1-2 天：重点攻克「${fullStats.top_weak_knowledge_points[0]?.knowledge_point || '核心薄弱点'}」，要求孩子口述解题思路后再动笔。`,
+        `第 3-4 天：集中训练「${fullStats.top_weak_knowledge_points[1]?.knowledge_point || '审题与计算'}」，做题时用笔圈出关键数量词或边界词。`,
         `第 5-6 天：在「举一反三」页完成对应变式题，并让孩子反过来给家长讲一遍。`,
         `第 7 天：一键导出下方 ${targetIds.length} 道「AI 靶向补弱卷」进行限时复测。`
       ],
@@ -351,35 +678,43 @@ export async function generateWeaknessDiagnosis({ child, mistakes, scopeLabel, s
     };
   }
 
-  const compactItems = activeList.slice(0, 30).map((m) => ({
-    id: m._id,
-    subject: subjectsMap.get(m.subject_id) || '',
-    knowledge_point: m.knowledge_point,
-    chapter: m.chapter_title,
-    error_reason: m.error_reason,
-    difficulty: m.difficulty,
-    wrong_note: m.wrong_note
-  }));
+  const scopeFocusInstruction = isSingleSubject
+    ? `- 本次为【${targetSubjectName}单科深度诊断】：请聚焦「${targetSubjectName}」内部各单元/知识点、题型与思维习惯的薄弱点，不要泛谈其他学科。`
+    : `- 本次为【全学科综合诊断】：先点明学科短板，再提炼跨学科或重点学科的共性薄弱根因。`;
 
-  const prompt = `你是一位资深家庭学业诊断专家。请根据学生「${child.name}（${child.current_grade}${child.current_semester}）」在「${scopeLabel}」范围的待攻克错题摘要，深度分析跨单元的共性薄弱知识点，并严格返回 JSON 对象：
+  const prompt = `你是一位资深家庭学业诊断专家。请根据学生「${child.name}（${child.current_grade}${child.current_semester}）」在「${scopeLabel}」范围的【全量学情统计】与【分层抽样典型错题】，进行严谨、有数据支撑的深度诊断，并严格返回 JSON 对象：
 
-错题列表：
-${JSON.stringify(compactItems)}
+1. 全量学情统计（基于全部 ${mistakes.length} 道错题精确统计，其中待攻克 ${activeList.length} 道）：
+${JSON.stringify(fullStats)}
+
+2. 分层抽样典型待攻克错题（从 ${activeList.length} 道待攻克中按高频薄弱知识点、顽固反复错题与近期错题分层抽取 ${sampledItems.length} 道）：
+${JSON.stringify(sampledItems)}
+
+诊断要求：
+${scopeFocusInstruction}
+- 优先依据【全量学情统计】中的 top_stuck_tags（入库时预提取的微观思维卡点）与 top_weak_knowledge_points 识别深层瓶颈（历史未打标签的错题则结合 error_reason 与 question_snippet 综合判断）。
+- summary 必须基于【全量学情统计】的真实数量和比例定性（不要只看抽样数量），点明最核心的 1-2 个薄弱点与短板。
+- root_causes 提炼 3-4 个核心薄弱点，每条必须明确拆分两个字段：
+  1) cause（薄弱点与根因）：结合具体题型、知识点、stuck_tags 和 wrong_note，讲清“到底薄弱在哪里、为什么反复错”；
+  2) adjustment（如何调整）：给出家长和孩子可直接落地的具体调整做法（如每天练几分钟、怎么审题标记、用什么方法检验、达到什么标准算过关），不要空喊口号；
+  knowledge_point 尽量对应统计中真实存在的知识点名称。
+- mistake_ids 和 target_mistake_ids 必须从上面抽样错题的 id 中选取。
 
 返回 JSON 格式：
 {
-  "summary": "100字以内的总体学情定性，点明最突出的 1-2 个深层薄弱点",
+  "summary": "120字以内的全量学情定性，引用真实题数/攻克率并点明深层薄弱点",
   "root_causes": [
     {
       "title": "薄弱知识点或共性问题标题",
       "severity": "high | medium",
-      "knowledge_point": "对应的具体知识点名称",
-      "detail": "跨单元共性原因剖析与家长辅导建议",
+      "knowledge_point": "对应的具体知识点名称（跨知识点问题可填最主要的一个）",
+      "cause": "薄弱点与深层根因剖析（具体到知识点、题型与思维卡点）",
+      "adjustment": "具体可执行的调整方法与每日训练/辅导动作",
       "mistake_ids": ["关联的错题 id 数组"]
     }
   ],
   "action_plan": ["第1-2天...", "第3-4天...", "第5-6天...", "第7天..."],
-  "target_mistake_ids": ["最值得优先重做并组卷的 3-5 个错题 id"]
+  "target_mistake_ids": ["最值得优先重做并组卷的 4-6 个错题 id"]
 }`;
 
   const raw = await callOpenAICompatible({
@@ -387,19 +722,33 @@ ${JSON.stringify(compactItems)}
     apiKey: cfg.apiKey,
     model: cfg.textModel,
     jsonMode: true,
-    maxTokens: 1800,
+    maxTokens: 2400,
     messages: [{ role: 'user', content: prompt }]
   });
 
   const parsed = extractJsonObject(raw);
+  const validTargets = (Array.isArray(parsed.target_mistake_ids) ? parsed.target_mistake_ids : [])
+    .filter((id) => activeIdSet.has(id));
+  const fallbackTargets = sampledItems.map((m) => m.id).filter((id) => !validTargets.includes(id));
+  const finalTargets = [...validTargets, ...fallbackTargets].slice(0, Math.min(6, activeList.length));
+
+  const normalizedCauses = (Array.isArray(parsed.root_causes) ? parsed.root_causes : []).map((rc) => ({
+    ...rc,
+    cause: rc.cause || rc.detail || '',
+    adjustment: rc.adjustment || '',
+    mistake_ids: (Array.isArray(rc.mistake_ids) ? rc.mistake_ids : []).filter((id) => activeIdSet.has(id))
+  }));
+
   return {
     child_id: child._id,
+    subject_id: normalizedSubjectId,
     scope_label: scopeLabel,
-    model_used: cfg.textModel,
+    model_used: cfg.mode === 'server' ? '云端托管大模型' : cfg.textModel,
+    stats_meta: statsMeta,
     summary: parsed.summary || '已完成诊断分析。',
-    root_causes: Array.isArray(parsed.root_causes) ? parsed.root_causes : [],
+    root_causes: normalizedCauses,
     action_plan: Array.isArray(parsed.action_plan) ? parsed.action_plan : [],
-    target_mistake_ids: Array.isArray(parsed.target_mistake_ids) ? parsed.target_mistake_ids : []
+    target_mistake_ids: finalTargets
   };
 }
 
@@ -408,7 +757,7 @@ ${JSON.stringify(compactItems)}
  */
 export async function generateMoreVariant({ mistake, difficultyMode = '同级变式' }) {
   const cfg = store.getAiConfig();
-  if (cfg.mode !== 'api') {
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(900);
     const kp = mistake.knowledge_point || '核心知识点';
     if (difficultyMode === '基础巩固') {
@@ -455,7 +804,7 @@ JSON 格式：
  */
 export async function askMistakeTutor({ mistake, promptType = 'custom', customQuestion = '' }) {
   const cfg = store.getAiConfig();
-  if (cfg.mode !== 'api') {
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(850);
     const kp = mistake.knowledge_point || '这道题';
     if (promptType === 'parent_script') {

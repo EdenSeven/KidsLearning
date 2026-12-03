@@ -1,6 +1,6 @@
 {
-  "name": "家庭智能错题本",
-  "short_name": "错题本",
+  "name": "知错智学",
+  "short_name": "知错智学",
   "description": "免原图纯 Markdown 归档，多孩子多科目错题诊断与变式练习",
   "start_url": "./index.html",
   "display": "standalone",

@@ -26,10 +26,20 @@ function createInitialDb() {
   };
 }
 
+function parseModelsList(input) {
+  if (Array.isArray(input)) {
+    return [...new Set(input.map((s) => String(s || '').trim()).filter(Boolean))];
+  }
+  return [...new Set(String(input || '').split(/[\n,，]+/).map((s) => s.trim()).filter(Boolean))];
+}
+
 function defaultAiConfig() {
   return {
     mode: 'demo', // 'demo' | 'api'
     preset: 'dashscope',
+    activeProfileId: '',
+    activeModel: '',
+    profiles: [],
     apiUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     apiKey: '',
     visionModel: 'qwen-vl-max',
@@ -40,8 +50,47 @@ function defaultAiConfig() {
 class MistakeStore {
   constructor() {
     this.db = this._load();
-    this.syncConfig = this._loadJson(SYNC_KEY, {});
-    this.aiConfig = { ...defaultAiConfig(), ...this._loadJson(AI_CFG_KEY, {}) };
+    this.syncConfig = {
+      fcUrl: '',
+      token: '',
+      role: null,
+      rev: 0,
+      updated_at: null,
+      ...this._loadJson(SYNC_KEY, {})
+    };
+    this.syncEnabled = false;
+    this.syncListeners = new Set();
+    this._syncTimer = null;
+    this.syncStatus = { status: 'idle', message: '仅本地存储', rev: this.syncConfig.rev || 0, updated_at: this.syncConfig.updated_at || null };
+    const rawAi = this._loadJson(AI_CFG_KEY, {});
+    this.aiConfig = { ...defaultAiConfig(), ...rawAi };
+    if (!Array.isArray(this.aiConfig.profiles)) {
+      this.aiConfig.profiles = [];
+    }
+    this.aiConfig.profiles = this.aiConfig.profiles.map((p) => ({
+      ...p,
+      models: parseModelsList(p.models?.length ? p.models : [p.visionModel, p.textModel])
+    }));
+    if (this.aiConfig.profiles.length === 0 && (rawAi.apiKey || rawAi.apiUrl)) {
+      const models = parseModelsList([rawAi.visionModel, rawAi.textModel, 'qwen-vl-max', 'qwen-plus']);
+      const p = {
+        id: 'prof_default',
+        name: rawAi.profileName || '默认模型配置',
+        preset: rawAi.preset || 'dashscope',
+        apiUrl: rawAi.apiUrl || defaultAiConfig().apiUrl,
+        apiKey: rawAi.apiKey || '',
+        models
+      };
+      this.aiConfig.profiles.push(p);
+      this.aiConfig.activeProfileId = p.id;
+      this.aiConfig.activeModel = models[0] || '';
+    }
+    const activeProf = this.aiConfig.profiles.find((p) => p.id === this.aiConfig.activeProfileId);
+    if (activeProf && (!this.aiConfig.activeModel || !activeProf.models.includes(this.aiConfig.activeModel))) {
+      this.aiConfig.activeModel = activeProf.models[0] || '';
+      this.aiConfig.visionModel = this.aiConfig.activeModel;
+      this.aiConfig.textModel = this.aiConfig.activeModel;
+    }
   }
 
   _loadJson(key, fallback) {
@@ -79,6 +128,15 @@ class MistakeStore {
         m.difficulty = '中等';
         changed = true;
       }
+      if (!Array.isArray(m.stuck_tags)) {
+        m.stuck_tags = [];
+        changed = true;
+      }
+    }
+
+    if (!parsed.daily_progress || typeof parsed.daily_progress !== 'object') {
+      parsed.daily_progress = {};
+      changed = true;
     }
 
     if ((parsed.version || 1) < 2) {
@@ -112,17 +170,216 @@ class MistakeStore {
     }
   }
 
-  _save() {
+  _save({ skipCloudSync = false } = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.db));
+    if (!skipCloudSync && this.syncEnabled) {
+      this.scheduleCloudSync();
+    }
+  }
+
+  // ==================== 云端同步与家庭门禁 ====================
+  onSyncStatus(listener) {
+    this.syncListeners.add(listener);
+    listener(this.syncStatus);
+    return () => this.syncListeners.delete(listener);
+  }
+
+  _emitSyncStatus(patch) {
+    this.syncStatus = { ...this.syncStatus, ...patch };
+    for (const fn of this.syncListeners) {
+      try {
+        fn(this.syncStatus);
+      } catch {}
+    }
+  }
+
+  getSyncConfig() {
+    return { ...this.syncConfig };
+  }
+
+  saveSyncConfig(patch) {
+    this.syncConfig = {
+      ...this.syncConfig,
+      ...patch,
+      fcUrl: (patch.fcUrl ?? this.syncConfig.fcUrl ?? '').trim().replace(/\/+$/, '')
+    };
+    localStorage.setItem(SYNC_KEY, JSON.stringify(this.syncConfig));
+    return this.getSyncConfig();
+  }
+
+  _apiBase() {
+    return this.syncConfig.fcUrl ? this.syncConfig.fcUrl.replace(/\/+$/, '') : '.';
+  }
+
+  _apiHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (this.syncConfig.token) {
+      headers['X-Family-Token'] = this.syncConfig.token;
+    }
+    return headers;
+  }
+
+  async checkAuthSession() {
+    try {
+      const res = await fetch(`${this._apiBase()}/api/auth/me`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: this._apiHeaders()
+      });
+      if (!res.ok) return { available: false };
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) return { available: false };
+      const data = await res.json();
+      if (data.authenticated) {
+        this.syncEnabled = true;
+        this.saveSyncConfig({ role: data.role || 'admin' });
+      } else {
+        this.syncEnabled = false;
+      }
+      return { available: true, ...data };
+    } catch {
+      return { available: false };
+    }
+  }
+
+  async loginWithToken(token) {
+    const cleanToken = String(token || '').trim();
+    const res = await fetch(`${this._apiBase()}/api/auth/login`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: cleanToken })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || '口令验证失败');
+    }
+    this.syncEnabled = true;
+    // 同源下由 HttpOnly Cookie 维持会话；仅在填写了外部 FC 地址时保留 token 供请求头鉴权
+    this.saveSyncConfig({
+      role: data.role || 'user',
+      token: this.syncConfig.fcUrl ? cleanToken : ''
+    });
+    return data;
+  }
+
+  async logoutSession() {
+    this.syncEnabled = false;
+    clearTimeout(this._syncTimer);
+    try {
+      await fetch(`${this._apiBase()}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: this._apiHeaders()
+      });
+    } catch {}
+    this.saveSyncConfig({ role: null, token: '' });
+    this._emitSyncStatus({ status: 'idle', message: '已锁定' });
+  }
+
+  async pullFromCloud() {
+    this._emitSyncStatus({ status: 'syncing', message: '正在从云端拉取...' });
+    try {
+      const res = await fetch(`${this._apiBase()}/api/state`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: this._apiHeaders()
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        this.syncEnabled = false;
+        this._emitSyncStatus({ status: 'offline', message: '会话已过期，请重新解锁' });
+        return { ok: false, unauthorized: true };
+      }
+      if (!res.ok) {
+        throw new Error(json.error || `拉取失败 (${res.status})`);
+      }
+
+      if (!json.data) {
+        // 云端首次为空时，将当前本地数据初始化推送到云端
+        return await this.pushToCloud({ force: true });
+      }
+
+      this.db = this._migrateIfNeeded(json.data);
+      this._save({ skipCloudSync: true });
+      this.saveSyncConfig({ rev: json.rev || 1, updated_at: json.updated_at || Date.now() });
+      this._emitSyncStatus({
+        status: 'synced',
+        message: '已同步云端最新数据',
+        rev: json.rev || 1,
+        updated_at: json.updated_at || Date.now()
+      });
+      return { ok: true, rev: json.rev };
+    } catch (err) {
+      this._emitSyncStatus({ status: 'error', message: err.message || '云端拉取失败' });
+      return { ok: false, error: err.message };
+    }
+  }
+
+  async pushToCloud({ force = false } = {}) {
+    this._emitSyncStatus({ status: 'syncing', message: '正在同步到云端...' });
+    try {
+      const res = await fetch(`${this._apiBase()}/api/state`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: this._apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          expectedRev: force ? undefined : (this.syncConfig.rev || undefined),
+          data: this.db
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+
+      if (res.status === 409) {
+        this._emitSyncStatus({ status: 'conflict', message: '云端有新版本，请拉取合并' });
+        return { ok: false, conflict: true, serverRev: json.currentRev };
+      }
+      if (res.status === 403) {
+        this._emitSyncStatus({ status: 'error', message: json.error || '普通口令无权执行此修改' });
+        await this.pullFromCloud();
+        return { ok: false, forbidden: true, error: json.error };
+      }
+      if (res.status === 401) {
+        this.syncEnabled = false;
+        this._emitSyncStatus({ status: 'offline', message: '会话已过期，请重新解锁' });
+        return { ok: false, unauthorized: true };
+      }
+      if (!res.ok) {
+        throw new Error(json.error || `同步失败 (${res.status})`);
+      }
+
+      this.saveSyncConfig({ rev: json.rev, updated_at: json.updated_at });
+      this._emitSyncStatus({
+        status: 'synced',
+        message: '已同步到云端',
+        rev: json.rev,
+        updated_at: json.updated_at
+      });
+      return { ok: true, rev: json.rev };
+    } catch (err) {
+      this._emitSyncStatus({ status: 'error', message: err.message || '云端同步失败' });
+      return { ok: false, error: err.message };
+    }
+  }
+
+  scheduleCloudSync() {
+    clearTimeout(this._syncTimer);
+    this._emitSyncStatus({ status: 'syncing', message: '待同步...' });
+    this._syncTimer = setTimeout(() => {
+      this.pushToCloud();
+    }, 800);
   }
 
   // ==================== AI 与云端配置 ====================
   getAiConfig() {
-    return { ...this.aiConfig };
+    return {
+      ...this.aiConfig,
+      profiles: clone(this.aiConfig.profiles || [])
+    };
   }
 
   saveAiConfig(cfg) {
-    this.aiConfig = {
+    const next = {
       ...defaultAiConfig(),
       ...this.aiConfig,
       ...cfg,
@@ -131,22 +388,152 @@ class MistakeStore {
       visionModel: (cfg.visionModel ?? this.aiConfig.visionModel ?? '').trim(),
       textModel: (cfg.textModel ?? this.aiConfig.textModel ?? '').trim()
     };
+
+    const profiles = clone(next.profiles || []);
+    const profileName = (cfg.profileName || '').trim();
+    if (next.mode === 'api' || cfg.apiUrl !== undefined || cfg.apiKey !== undefined || profileName) {
+      let idx = profiles.findIndex((p) => p.id === next.activeProfileId);
+      if (idx === -1) {
+        const id = `prof_${Date.now().toString(36)}`;
+        profiles.push({
+          id,
+          name: profileName || '默认模型',
+          preset: next.preset || 'custom',
+          apiUrl: next.apiUrl,
+          apiKey: next.apiKey,
+          visionModel: next.visionModel,
+          textModel: next.textModel
+        });
+        next.activeProfileId = id;
+      } else {
+        profiles[idx] = {
+          ...profiles[idx],
+          name: profileName || profiles[idx].name || '默认模型',
+          preset: next.preset ?? profiles[idx].preset,
+          apiUrl: next.apiUrl,
+          apiKey: next.apiKey,
+          visionModel: next.visionModel,
+          textModel: next.textModel
+        };
+      }
+      next.profiles = profiles;
+    }
+
+    this.aiConfig = next;
     localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
     return this.getAiConfig();
   }
 
-  saveSyncConfig(cfg) {
-    this.syncConfig = {
-      fcUrl: (cfg.fcUrl || '').trim(),
-      userToken: (cfg.userToken || '').trim(),
-      adminToken: (cfg.adminToken || '').trim(),
-      familyToken: (cfg.adminToken || cfg.userToken || cfg.familyToken || '').trim()
+  addAiProfile(profile = {}) {
+    const profiles = clone(this.aiConfig.profiles || []);
+    const models = parseModelsList(profile.models);
+    const firstModel = models[0] || '';
+    const p = {
+      id: `prof_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 4)}`,
+      name: (profile.name || `模型配置 ${profiles.length + 1}`).trim(),
+      preset: profile.preset || 'dashscope',
+      apiUrl: (profile.apiUrl || defaultAiConfig().apiUrl).trim().replace(/\/+$/, ''),
+      apiKey: (profile.apiKey || '').trim(),
+      models
     };
-    localStorage.setItem(SYNC_KEY, JSON.stringify(this.syncConfig));
+    profiles.push(p);
+    this.aiConfig = {
+      ...this.aiConfig,
+      mode: 'api',
+      profiles,
+      activeProfileId: p.id,
+      activeModel: firstModel,
+      preset: p.preset,
+      apiUrl: p.apiUrl,
+      apiKey: p.apiKey,
+      visionModel: firstModel,
+      textModel: firstModel
+    };
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    return p;
   }
 
-  getSyncConfig() {
-    return { ...this.syncConfig };
+  updateAiProfile(id, profile = {}) {
+    const profiles = clone(this.aiConfig.profiles || []);
+    const idx = profiles.findIndex((p) => p.id === id);
+    if (idx === -1) return null;
+    const models = profile.models !== undefined ? parseModelsList(profile.models) : profiles[idx].models;
+    const updated = {
+      ...profiles[idx],
+      name: (profile.name ?? profiles[idx].name ?? '').trim() || profiles[idx].name,
+      preset: profile.preset ?? profiles[idx].preset,
+      apiUrl: (profile.apiUrl ?? profiles[idx].apiUrl ?? '').trim().replace(/\/+$/, ''),
+      apiKey: (profile.apiKey ?? profiles[idx].apiKey ?? '').trim(),
+      models
+    };
+    profiles[idx] = updated;
+    const isActive = this.aiConfig.activeProfileId === id;
+    const activeModel = isActive
+      ? (models.includes(this.aiConfig.activeModel) ? this.aiConfig.activeModel : models[0] || '')
+      : this.aiConfig.activeModel;
+    this.aiConfig = {
+      ...this.aiConfig,
+      profiles,
+      activeModel,
+      ...(isActive
+        ? {
+            preset: updated.preset,
+            apiUrl: updated.apiUrl,
+            apiKey: updated.apiKey,
+            visionModel: activeModel,
+            textModel: activeModel
+          }
+        : {})
+    };
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    return updated;
+  }
+
+  selectAiModel(profileId, modelId = '') {
+    const profiles = this.aiConfig.profiles || [];
+    const target = profiles.find((p) => p.id === profileId);
+    if (!target) return null;
+    const chosen = modelId && target.models.includes(modelId) ? modelId : (target.models[0] || '');
+    this.aiConfig = {
+      ...this.aiConfig,
+      mode: 'api',
+      activeProfileId: target.id,
+      activeModel: chosen,
+      preset: target.preset,
+      apiUrl: target.apiUrl,
+      apiKey: target.apiKey,
+      visionModel: chosen,
+      textModel: chosen
+    };
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    return this.getAiConfig();
+  }
+
+  selectAiProfile(id) {
+    return this.selectAiModel(id, '');
+  }
+
+  deleteAiProfile(id) {
+    const profiles = (this.aiConfig.profiles || []).filter((p) => p.id !== id);
+    const nextActive = profiles[0] || null;
+    const firstModel = nextActive?.models?.[0] || '';
+    this.aiConfig = {
+      ...this.aiConfig,
+      profiles,
+      activeProfileId: nextActive ? nextActive.id : '',
+      activeModel: firstModel,
+      ...(nextActive
+        ? {
+            preset: nextActive.preset,
+            apiUrl: nextActive.apiUrl,
+            apiKey: nextActive.apiKey,
+            visionModel: firstModel,
+            textModel: firstModel
+          }
+        : {})
+    };
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    return this.getAiConfig();
   }
 
   resetDemo() {
@@ -465,6 +852,7 @@ class MistakeStore {
       chapter_id: '',
       chapter_title: '识别中...',
       error_reason: '识别中',
+      stuck_tags: [],
       difficulty: '中等',
       ai_detected: subjectId === 'auto',
       question_md: '正在调用 AI 视觉大模型识别学科、知识点与题目内容，识别后原图即刻销毁...',
@@ -494,6 +882,9 @@ class MistakeStore {
       chapter_id: data.chapter_id || '',
       chapter_title: data.chapter_title || '综合/跨单元拓展',
       error_reason: data.error_reason || '概念/算理不清',
+      stuck_tags: Array.isArray(data.stuck_tags)
+        ? data.stuck_tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 3)
+        : [],
       difficulty: data.difficulty || '中等',
       ai_detected: Boolean(data.ai_detected),
       question_md: data.question_md || '',
@@ -514,10 +905,93 @@ class MistakeStore {
     return record;
   }
 
+  _todayKey(ts = Date.now()) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  _recordDailyProgress(childId, { masteredDelta = 0, reviewedDelta = 0 }) {
+    if (!childId) return;
+    if (!this.db.daily_progress || typeof this.db.daily_progress !== 'object') {
+      this.db.daily_progress = {};
+    }
+    if (!this.db.daily_progress[childId]) {
+      this.db.daily_progress[childId] = {};
+    }
+    const key = this._todayKey();
+    const entry = this.db.daily_progress[childId][key] || { mastered: 0, reviewed: 0 };
+    entry.mastered = Math.max(0, (entry.mastered || 0) + masteredDelta);
+    entry.reviewed = Math.max(0, (entry.reviewed || 0) + reviewedDelta);
+    this.db.daily_progress[childId][key] = entry;
+  }
+
+  getChildProgressSummary(childId) {
+    const allChild = (this.db.mistakes || []).filter((m) => m.child_id === childId);
+    const masteredList = allChild.filter((m) => m.status === 'mastered');
+    const totalMastered = masteredList.length;
+    const stubbornMastered = masteredList.filter((m) => Number(m.review_count || 0) >= 2).length;
+
+    const childDaily = (this.db.daily_progress && this.db.daily_progress[childId]) || {};
+    const todayKey = this._todayKey();
+    const todayEntry = childDaily[todayKey] || { mastered: 0, reviewed: 0 };
+
+    // 计算连续学习天数（从今天起往回看；若今天未练但昨天有，也允许从昨天继续算，保证体验友好）
+    let streakDays = 0;
+    const now = new Date();
+    const hasActivity = (k) => {
+      const e = childDaily[k];
+      return Boolean(e && ((e.mastered || 0) > 0 || (e.reviewed || 0) > 0));
+    };
+    const startOffset = hasActivity(todayKey) ? 0 : 1;
+    for (let i = startOffset; i < 60; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = this._todayKey(d.getTime());
+      if (hasActivity(key)) {
+        streakDays += 1;
+      } else {
+        break;
+      }
+    }
+
+    const last7Days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = this._todayKey(d.getTime());
+      const e = childDaily[key] || { mastered: 0, reviewed: 0 };
+      last7Days.push({
+        key,
+        label: i === 0 ? '今天' : `${d.getMonth() + 1}/${d.getDate()}`,
+        mastered: e.mastered || 0,
+        reviewed: e.reviewed || 0
+      });
+    }
+
+    return {
+      totalMastered,
+      stubbornMastered,
+      todayMastered: todayEntry.mastered || 0,
+      todayReviewed: todayEntry.reviewed || 0,
+      streakDays,
+      last7Days
+    };
+  }
+
   updateMistake(id, patch) {
     const idx = this.db.mistakes.findIndex((m) => m._id === id);
     if (idx === -1) return null;
-    this.db.mistakes[idx] = { ...this.db.mistakes[idx], ...patch };
+    const prev = this.db.mistakes[idx];
+    const next = { ...prev, ...patch };
+    if (prev.status !== 'mastered' && patch.status === 'mastered') {
+      next.mastered_at = Date.now();
+      this._recordDailyProgress(prev.child_id, { masteredDelta: 1 });
+    }
+    if (typeof patch.review_count === 'number' && patch.review_count > (prev.review_count || 0)) {
+      this._recordDailyProgress(prev.child_id, { reviewedDelta: patch.review_count - (prev.review_count || 0) });
+    }
+    this.db.mistakes[idx] = next;
     if (patch.subject_id && patch.knowledge_point) {
       this.ensureKnowledgePoint(patch.subject_id, patch.knowledge_point);
     }
@@ -531,22 +1005,28 @@ class MistakeStore {
   }
 
   // ==================== AI 深度诊断报告 ====================
-  getLatestAiReport(childId) {
+  getLatestAiReport(childId, subjectId = 'all') {
+    const targetSubj = subjectId || 'all';
     return (this.db.ai_reports || [])
-      .filter((r) => r.child_id === childId)
+      .filter((r) => r.child_id === childId && (r.subject_id || 'all') === targetSubj)
       .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0] || null;
   }
 
   saveAiReport(report) {
     if (!Array.isArray(this.db.ai_reports)) this.db.ai_reports = [];
+    const targetSubj = report.subject_id || 'all';
     const saved = {
       _id: `rep_${Date.now().toString(36)}`,
       created_at: Date.now(),
-      ...report
+      ...report,
+      subject_id: targetSubj
     };
-    this.db.ai_reports.unshift(saved);
-    if (this.db.ai_reports.length > 20) {
-      this.db.ai_reports = this.db.ai_reports.slice(0, 20);
+    this.db.ai_reports = [
+      saved,
+      ...this.db.ai_reports.filter((r) => !(r.child_id === saved.child_id && (r.subject_id || 'all') === targetSubj))
+    ];
+    if (this.db.ai_reports.length > 30) {
+      this.db.ai_reports = this.db.ai_reports.slice(0, 30);
     }
     this._save();
     return saved;

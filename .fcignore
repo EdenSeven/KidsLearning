@@ -1,0 +1,5 @@
+.git
+docs
+server/data
+.DS_Store
+*.log

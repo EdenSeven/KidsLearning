@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kids-mistakes-v27';
+const CACHE_NAME = 'kids-mistakes-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const ASSETS = [
   './js/seed-data.js',
   './js/store.js',
   './js/markdown.js',
+  './js/math-tools.js',
+  './js/richtext.js',
+  './js/ai-service.js',
   './js/image-utils.js',
   './js/app.js'
 ];
@@ -29,6 +32,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   // Network-first for local shell so edits appear immediately, offline cache as fallback.
   event.respondWith(
