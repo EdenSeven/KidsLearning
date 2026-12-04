@@ -157,6 +157,7 @@ function askConfirm({ title = '确认操作', message, okText = '确认' }) {
       dialog.removeEventListener('close', onClose);
       resolve(val === 'confirm');
     };
+    if (dialog.open) dialog.close();
     dialog.addEventListener('close', onClose);
     dialog.returnValue = '';
     dialog.showModal();
@@ -2369,12 +2370,17 @@ function bindEvents() {
       okText: `确认删除 (${ids.length})`
     });
     if (!ok) return;
-    await store.deleteMistakes(ids);
     ids.forEach((id) => {
       state.mistakesSelectedIds.delete(id);
       state.practiceSelectedIds.delete(id);
     });
+    const syncPromise = store.deleteMistakes(ids);
     renderMistakesPage();
+    const res = await syncPromise;
+    if (res && res.ok === false && res.error) {
+      alert(res.error);
+      renderMistakesPage();
+    }
   });
   document.getElementById('btn-mistakes-open-print').addEventListener('click', () => {
     state.printMode = 'paper';
@@ -2687,10 +2693,16 @@ function bindEvents() {
       okText: '确认删除'
     });
     if (ok && state.currentDetailId) {
-      await store.deleteMistake(state.currentDetailId);
-      state.mistakesSelectedIds.delete(state.currentDetailId);
-      state.practiceSelectedIds.delete(state.currentDetailId);
+      const targetId = state.currentDetailId;
+      state.mistakesSelectedIds.delete(targetId);
+      state.practiceSelectedIds.delete(targetId);
+      const syncPromise = store.deleteMistake(targetId);
       switchPage(state.detailReturnPage || 'mistakes');
+      const res = await syncPromise;
+      if (res && res.ok === false && res.error) {
+        alert(res.error);
+        renderCurrentPage();
+      }
     }
   });
 
