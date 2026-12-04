@@ -3101,6 +3101,18 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
 }
 
 async function bootstrapApp() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fcParam = (params.get('fc') || '').trim().replace(/\/+$/, '');
+    if (fcParam && /^https?:\/\//i.test(fcParam)) {
+      store.saveSyncConfig({ fcUrl: fcParam });
+      params.delete('fc');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  } catch { /* ignore URL param errors */ }
+
   applyTheme(getEffectiveTheme(), false);
   store.onSyncStatus(updateSyncStatusUi);
   bindEvents();
