@@ -134,7 +134,9 @@ function initDialogFallbacks() {
 
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.addEventListener('close', () => {
-      dialog.returnValue = '';
+      queueMicrotask(() => {
+        dialog.returnValue = '';
+      });
     });
   }
 
