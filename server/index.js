@@ -325,10 +325,18 @@ const server = http.createServer(async (req, res) => {
       if (!cloud) {
         return replyJson(200, { rev: 0, updated_at: null, data: null });
       }
+      let outData = cloud.data || null;
+      if (session.role === 'user' && outData && outData.ai_config) {
+        outData = structuredClone(outData);
+        outData.ai_config.apiKey = '';
+        if (Array.isArray(outData.ai_config.profiles)) {
+          outData.ai_config.profiles = outData.ai_config.profiles.map((p) => ({ ...p, apiKey: '' }));
+        }
+      }
       return replyJson(200, {
         rev: Number(cloud.rev || 1),
         updated_at: cloud.updated_at || null,
-        data: cloud.data || null
+        data: outData
       });
     } catch (err) {
       return replyJson(502, { error: `读取云端存储失败：${err.message}` });
@@ -371,6 +379,9 @@ const server = http.createServer(async (req, res) => {
         const check = validateUserRoleStateWrite(current?.data, body.data);
         if (!check.ok) {
           return replyJson(403, { error: check.reason });
+        }
+        if (current?.data?.ai_config) {
+          body.data.ai_config = current.data.ai_config;
         }
       }
 

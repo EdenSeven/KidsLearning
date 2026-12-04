@@ -44,8 +44,7 @@ resources:
         # 服务端大模型托管（可选，配置后家庭设备无需各自填 Key）
         AI_API_URL: ${env('AI_API_URL') || 'https://dashscope.aliyuncs.com/compatible-mode/v1'}
         # AI_API_KEY: ${env('AI_API_KEY')}
-        AI_VISION_MODEL: ${env('AI_VISION_MODEL') || 'qwen-vl-max'}
-        AI_TEXT_MODEL: ${env('AI_TEXT_MODEL') || 'qwen-plus'}
+        AI_MODEL: ${env('AI_MODEL') || 'qwen-plus'}
       triggers:
         - triggerName: httpTrigger
           triggerType: http

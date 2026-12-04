@@ -301,6 +301,12 @@ class MistakeStore {
       }
 
       this.db = this._migrateIfNeeded(json.data);
+      if (this.syncConfig.role !== 'user' && this.db.ai_config && typeof this.db.ai_config === 'object') {
+        this.aiConfig = { ...defaultAiConfig(), ...this.db.ai_config };
+        localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+      } else if (this.syncConfig.role !== 'user' && !this.db.ai_config && this.aiConfig.profiles?.length > 0) {
+        this.db.ai_config = clone(this.aiConfig);
+      }
       this._save({ skipCloudSync: true });
       this.saveSyncConfig({ rev: json.rev || 1, updated_at: json.updated_at || Date.now() });
       this._emitSyncStatus({
@@ -318,6 +324,9 @@ class MistakeStore {
 
   async pushToCloud({ force = false } = {}) {
     this._emitSyncStatus({ status: 'syncing', message: '正在同步到云端...' });
+    if (this.syncConfig.role !== 'user' && this.aiConfig) {
+      this.db.ai_config = clone(this.aiConfig);
+    }
     try {
       const res = await fetch(`${this._apiBase()}/api/state`, {
         method: 'PUT',
@@ -371,6 +380,14 @@ class MistakeStore {
   }
 
   // ==================== AI 与云端配置 ====================
+  _persistAiConfig({ skipCloudSync = false } = {}) {
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    if (this.syncConfig.role !== 'user') {
+      this.db.ai_config = clone(this.aiConfig);
+      this._save({ skipCloudSync });
+    }
+  }
+
   getAiConfig() {
     return {
       ...this.aiConfig,
@@ -420,7 +437,7 @@ class MistakeStore {
     }
 
     this.aiConfig = next;
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    this._persistAiConfig();
     return this.getAiConfig();
   }
 
@@ -449,7 +466,7 @@ class MistakeStore {
       visionModel: firstModel,
       textModel: firstModel
     };
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    this._persistAiConfig();
     return p;
   }
 
@@ -485,7 +502,7 @@ class MistakeStore {
           }
         : {})
     };
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    this._persistAiConfig();
     return updated;
   }
 
@@ -505,7 +522,7 @@ class MistakeStore {
       visionModel: chosen,
       textModel: chosen
     };
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    this._persistAiConfig();
     return this.getAiConfig();
   }
 
@@ -532,7 +549,7 @@ class MistakeStore {
           }
         : {})
     };
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
+    this._persistAiConfig();
     return this.getAiConfig();
   }
 
