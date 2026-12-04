@@ -2396,10 +2396,12 @@ function bindEvents() {
       state.practiceSelectedIds.delete(id);
     });
     const syncPromise = store.deleteMistakes(ids);
+    syncGlobalChildSelects();
     renderMistakesPage();
     const res = await syncPromise;
     if (res && res.ok === false && res.error) {
       alert(res.error);
+      syncGlobalChildSelects();
       renderMistakesPage();
     }
   });
