@@ -149,17 +149,36 @@ function initDialogFallbacks() {
 
 function askConfirm({ title = '确认操作', message, okText = '确认' }) {
   const dialog = document.getElementById('dialog-confirm');
+  const okBtn = document.getElementById('confirm-ok-btn');
+  const cancelBtn = dialog.querySelector('button[value="cancel"]');
   document.getElementById('confirm-dialog-title').textContent = title;
   document.getElementById('confirm-dialog-message').textContent = message;
-  document.getElementById('confirm-ok-btn').textContent = okText;
+  okBtn.textContent = okText;
 
   return new Promise((resolve) => {
-    const onClose = () => {
-      const val = dialog.returnValue;
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn?.removeEventListener('click', onCancel);
       dialog.removeEventListener('close', onClose);
-      resolve(val === 'confirm');
+      if (dialog.open) dialog.close(result ? 'confirm' : 'cancel');
+      resolve(result);
     };
+    const onOk = (e) => {
+      e.preventDefault();
+      finish(true);
+    };
+    const onCancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    const onClose = () => finish(dialog.returnValue === 'confirm');
+
     if (dialog.open) dialog.close();
+    okBtn.addEventListener('click', onOk);
+    cancelBtn?.addEventListener('click', onCancel);
     dialog.addEventListener('close', onClose);
     dialog.returnValue = '';
     dialog.showModal();
