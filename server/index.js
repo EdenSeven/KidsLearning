@@ -406,11 +406,6 @@ const server = http.createServer(async (req, res) => {
       return replyJson(401, { error: '请先输入家庭口令解锁' });
     }
 
-    const ai = getAiEnvConfig();
-    if (!ai.configured) {
-      return replyJson(400, { error: '服务端未配置 AI_API_KEY 或模型环境变量' });
-    }
-
     let body;
     try {
       body = await readJsonBody(req);
@@ -418,7 +413,29 @@ const server = http.createServer(async (req, res) => {
       return replyJson(400, { error: err.message });
     }
 
-    const model = body.modelType === 'vision' ? ai.visionModel : ai.textModel;
+    let ai = getAiEnvConfig();
+    let model;
+    if (body.profileId) {
+      // 按云端已保存的模型配置代理（Key 不下发给浏览器）
+      try {
+        const cloud = await readCloudDb();
+        const profiles = cloud?.data?.ai_config?.profiles || [];
+        const prof = profiles.find((p) => p.id === body.profileId);
+        if (!prof || !prof.apiKey || !prof.apiUrl) {
+          return replyJson(400, { error: '云端未找到该模型配置或缺少 Key，请管理员重新「推送到云端」' });
+        }
+        ai = { configured: true, apiUrl: String(prof.apiUrl).replace(/\/+$/, ''), apiKey: prof.apiKey };
+        model = String(body.model || prof.textModel || prof.visionModel || '');
+      } catch (err) {
+        return replyJson(502, { error: `读取云端配置失败：${err.message}` });
+      }
+    } else {
+      if (!ai.configured) {
+        return replyJson(400, { error: '服务端未配置 AI_API_KEY 或模型环境变量' });
+      }
+      model = body.modelType === 'vision' ? ai.visionModel : ai.textModel;
+    }
+
     const payload = {
       model,
       messages: Array.isArray(body.messages) ? body.messages : [],

@@ -70,14 +70,15 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text',
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const useProxy = cfg.mode === 'server' || (!apiKey && cfg.mode === 'api' && cfg.activeProfileId && store.syncEnabled);
   let res;
-  if (cfg.mode === 'server') {
+  if (useProxy) {
     try {
       res = await fetch(`${store._apiBase()}/api/ai/chat`, {
         method: 'POST',
         credentials: 'include',
         headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ modelType, messages, jsonMode, maxTokens, temperature: 0.3 }),
+        body: JSON.stringify({ modelType, messages, jsonMode, maxTokens, temperature: 0.3, ...(cfg.mode === 'api' ? { profileId: cfg.activeProfileId, model } : {}) }),
         signal: controller.signal
       });
     } catch (err) {
