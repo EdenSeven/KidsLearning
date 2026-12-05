@@ -705,7 +705,7 @@ button {
 }
 
 .select-minimal.select-wide {
-  max-width: 210px;
+  max-width: min(300px, 56vw);
 }
 
 .select-minimal:hover {
