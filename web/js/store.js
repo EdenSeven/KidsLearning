@@ -296,7 +296,11 @@ class MistakeStore {
       }
 
       if (!json.data) {
-        // 云端首次为空时，将当前本地数据初始化推送到云端
+        if (this.syncConfig.role === 'user') {
+          this._emitSyncStatus({ status: 'synced', message: '云端暂无数据（请先用管理员口令初始化）' });
+          return { ok: true, empty: true };
+        }
+        // 云端首次为空时，由管理员将当前本地数据初始化推送到云端
         return await this.pushToCloud({ force: true });
       }
 
