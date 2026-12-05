@@ -16,8 +16,6 @@ Page({
     currentChild: null,
     subjects: [],
 
-    userHint: '',
-
     // AI model picker
     modelChoices: [], // [{ profileId, modelId, label }]
     modelLabels: [],
@@ -181,10 +179,6 @@ Page({
     this.setData({ imagePath: '' });
   },
 
-  onUserHintInput(e) {
-    this.setData({ userHint: e.detail.value });
-  },
-
   async onModelPickerChange(e) {
     const idx = Number(e.detail.value) || 0;
     const choice = this.data.modelChoices[idx];
@@ -204,7 +198,7 @@ Page({
     }
     if (this.data.recognizing) return;
 
-    const { subjects, currentChild, userHint, imagePath, modelChoices, modelIndex } = this.data;
+    const { subjects, currentChild, imagePath, modelChoices, modelIndex } = this.data;
     const activeChoice = modelChoices[modelIndex];
     const modelLabel = activeChoice ? activeChoice.modelId : 'AI 模型';
 
@@ -236,8 +230,7 @@ Page({
       const result = await aiClient.recognizeMistakeImage({
         imageBase64,
         grade: (currentChild && (currentChild.grade || currentChild.current_grade)) || '',
-        semester: (currentChild && (currentChild.semester || currentChild.current_semester)) || '',
-        userHint: String(userHint || '').trim()
+        semester: (currentChild && (currentChild.semester || currentChild.current_semester)) || ''
       });
 
       // Match subject purely from AI recognition result
@@ -351,7 +344,6 @@ Page({
       wx.showToast({ title: '已保存到错题本', icon: 'success' });
       this.setData({
         imagePath: '',
-        userHint: '',
         showReview: false,
         form: {
           subject_id: subjectId,

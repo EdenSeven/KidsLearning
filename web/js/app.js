@@ -631,7 +631,6 @@ async function submitCropForRecognition() {
   const child = store.getChildById(state.currentChildId);
   const subjects = store.getSubjects();
   const chapters = store.getChapters();
-  const userHint = document.getElementById('capture-hint-input').value.trim();
 
   const btn = document.getElementById('btn-submit-crop');
   const statusBar = document.getElementById('capture-ai-status-bar');
@@ -665,7 +664,6 @@ async function submitCropForRecognition() {
       imageDataUrl: cropped.dataUrl,
       demoSubjectHint: state.captureImage.demoSubject,
       child,
-      userHint,
       subjects,
       chapters
     });
@@ -728,13 +726,11 @@ function saveReviewedCapture(keepSourceForNext = false) {
     wrong_note: document.getElementById('review-wrong-note').value.trim(),
     analysis_md: draft.result?.analysis_md || '',
     variant_question_md: draft.result?.variant_question_md || '',
-    variant_answer_md: draft.result?.variant_answer_md || '',
-    user_hint: document.getElementById('capture-hint-input').value.trim()
+    variant_answer_md: draft.result?.variant_answer_md || ''
   });
 
   state.captureDraft = null;
   document.getElementById('review-crop-thumb').removeAttribute('src');
-  document.getElementById('capture-hint-input').value = '';
   // 草稿绑定的孩子就是本次归档对象：识别期间若切换过孩子，切回错题本才看得到刚入库的题
   state.currentChildId = saved.child_id;
   syncGlobalChildSelects();

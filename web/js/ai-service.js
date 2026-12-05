@@ -211,7 +211,7 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapters }) {
+function pickDemoRecognition({ demoSubjectHint, child, subjects, chapters }) {
   const targetSubjName = demoSubjectHint || '数学';
 
   const subject = subjects.find((s) => s.name === targetSubjName) || subjects[0];
@@ -220,7 +220,6 @@ function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapt
   );
   const pickChap = (kw) =>
     scopedChapters.find((c) => c.title.includes(kw)) || scopedChapters[0] || { _id: 'chap_custom', title: '综合/跨单元拓展' };
-  const hintNote = userHint ? `\n\n> 家长提示已参考：${userHint}` : '';
 
   if (subject.name === '语文') {
     const chap = pickChap('第八');
@@ -235,7 +234,7 @@ function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapt
       ai_detected: true,
       question_md: `根据课文《西门豹治邺》内容填空：\n\n西门豹巧用妙计，假装说河神娶媳妇不满意，惩治了（ ）和（ ），破除了迷信。`,
       wrong_note: '将故事中的反面角色“巫婆”与“官绅”写成了“老百姓”和“官员”。',
-      analysis_md: `### 【错因点拨】\n混淆了故事里的受害者与施害者：西门豹惩罚的是装神弄鬼的**巫婆**与欺压百姓的**官绅（头子）**。${hintNote}\n\n### 【正确解答】\n依次填写：**巫婆**、**官绅（头子）**。`,
+      analysis_md: `### 【错因点拨】\n混淆了故事里的受害者与施害者：西门豹惩罚的是装神弄鬼的**巫婆**与欺压百姓的**官绅（头子）**。\n\n### 【正确解答】\n依次填写：**巫婆**、**官绅（头子）**。`,
       variant_question_md: `想一想：西门豹为什么不直接抓人，而要假装去送新娘？`,
       variant_answer_md: `**参考答案**：为了当众揭穿巫婆和官绅骗钱害人的把戏，让老百姓亲眼看清真相，从而彻底破除迷信。`
     };
@@ -254,32 +253,13 @@ function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapt
       ai_detected: true,
       question_md: `根据中文提示完成句子：\n\n— What subjects do you like, Bobby?\n— I like _______ (科学) and _______ (体育).`,
       wrong_note: 'Science 漏写了字母 c，拼成了 Sience。',
-      analysis_md: `### 【错因点拨】\n\`Science\` 中的 \`sc-\` 组合容易漏拼，记住词根 \`sci-\`（科学）+ \`-ence\`。${hintNote}\n\n### 【正确解答】\n**Science** ；**PE**`,
+      analysis_md: `### 【错因点拨】\n\`Science\` 中的 \`sc-\` 组合容易漏拼，记住词根 \`sci-\`（科学）+ \`-ence\`。\n\n### 【正确解答】\n**Science** ；**PE**`,
       variant_question_md: `补全单词并翻译：\`M__s__c\`（音乐）和 \`__rt\`（美术）`,
       variant_answer_md: `**参考答案**：**Music**（音乐）、**Art**（美术）。`
     };
   }
 
-  // 数学：如提示含“倍数”则识别为倍数关系，否则识别为数量关系
-  const isMultiple = (userHint || '').includes('倍');
   const chap = pickChap('策略');
-  if (isMultiple) {
-    return {
-      subject_id: subject._id,
-      knowledge_point: '倍数关系',
-      chapter_id: chap._id,
-      chapter_title: chap.title,
-      error_reason: '数量关系卡壳',
-      stuck_tags: ['差倍少减1份', '份数关系建模'],
-      difficulty: '中等',
-      ai_detected: true,
-      question_md: `小红有 \`36\` 张邮票，小明的邮票张数是小红的 \`3\` 倍，小明比小红多多少张邮票？`,
-      wrong_note: '直接算成了 36 × 3 = 108 张，忘记最后要减去小红的 36 张。',
-      analysis_md: `### 【错因点拨】\n先找准“1 份数”（小红 \`36\` 张），小明是 \`3\` 份，**多出 \`3 - 1 = 2\` 份**。${hintNote}\n\n### 【正确解答步骤】\n\`36 × (3 - 1) = 36 × 2 = 72\`（张）`,
-      variant_question_md: `四年级合唱队有男生 \`18\` 人，女生人数是男生的 \`4\` 倍，合唱队一共有多少人？`,
-      variant_answer_md: `**参考答案**：**90 人**\n\n**点拨**：一共是 \`1 + 4 = 5\` 份，\`18 × 5 = 90\`（人）。`
-    };
-  }
 
   return {
     subject_id: subject._id,
@@ -292,7 +272,7 @@ function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapt
     ai_detected: true,
     question_md: `买 \`3\` 个足球和 \`4\` 个篮球一共用去 \`430\` 元，每个足球 \`60\` 元，每个篮球多少元？（先列表整理条件，再列式解答）`,
     wrong_note: '算总价时只减去了 1 个足球的价钱 60 元，漏乘了足球个数 3。',
-    analysis_md: `### 【错因点拨】\n先用列表法把数量与单价对齐，就不会漏掉“\`3\` 个足球的总价”。${hintNote}\n\n| 球类 | 数量（个） | 单价（元） |\n| :---: | :---: | :---: |\n| 足球 | 3 | 60 |\n| 篮球 | 4 | ？ |\n\n### 【正确解答步骤】\n1. \`3\` 个足球总价：\`60 × 3 = 180\`（元）\n2. \`4\` 个篮球总价：\`430 - 180 = 250\`（元）\n   *(注：按本题计算为 \`250 ÷ 4 = 62.5\` 元)*`,
+    analysis_md: `### 【错因点拨】\n先用列表法把数量与单价对齐，就不会漏掉“\`3\` 个足球的总价”。\n\n| 球类 | 数量（个） | 单价（元） |\n| :---: | :---: | :---: |\n| 足球 | 3 | 60 |\n| 篮球 | 4 | ？ |\n\n### 【正确解答步骤】\n1. \`3\` 个足球总价：\`60 × 3 = 180\`（元）\n2. \`4\` 个篮球总价：\`430 - 180 = 250\`（元）\n   *(注：按本题计算为 \`250 ÷ 4 = 62.5\` 元)*`,
     variant_question_md: `买 \`4\` 支钢笔和 \`3\` 本笔记本共用去 \`96\` 元，每支钢笔 \`15\` 元，每本笔记本多少元？`,
     variant_answer_md: `**参考答案**：**12 元**\n\n**点拨**：\`(96 - 15 × 4) ÷ 3 = (96 - 60) ÷ 3 = 36 ÷ 3 = 12\`（元）。`
   };
@@ -301,11 +281,11 @@ function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapt
 /**
  * 1. AI 拍图自动识科、提取知识点与结构化错题
  */
-export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, child, userHint, subjects, chapters }) {
+export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, child, subjects, chapters }) {
   const cfg = store.getAiConfig();
   if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(1300);
-    return pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapters });
+    return pickDemoRecognition({ demoSubjectHint, child, subjects, chapters });
   }
 
   const subjectDict = subjects.map((s) => ({
@@ -321,7 +301,6 @@ export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, chi
   const prompt = `你是一位资深中国中小学教师。请识别图片中的错题并严格返回 JSON 对象（不要输出多余解释）：
 学生档案：${child.current_grade}${child.current_semester}，教材：${JSON.stringify(child.textbooks || {})}。
 请自动识别图片属于数学、语文还是英语中的哪一科，并输出对应 subject_id。
-家长补充提示：${userHint || '无'}
 
 候选学科、知识点与错因字典：
 ${JSON.stringify(subjectDict)}

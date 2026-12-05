@@ -141,10 +141,6 @@
   font-size: 22rpx;
 }
 
-.hint-wrap {
-  margin: 22rpx 0;
-}
-
 .apple-input {
   height: 80rpx;
   background: #F5F5F7;

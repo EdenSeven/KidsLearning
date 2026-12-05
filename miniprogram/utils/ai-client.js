@@ -177,7 +177,7 @@ async function fetchProviderModels(profile) {
 /**
  * 1. AI 拍图自动识科、提取知识点与结构化错题
  */
-async function recognizeMistakeImage({ imageBase64, grade, semester, userHint }) {
+async function recognizeMistakeImage({ imageBase64, grade, semester }) {
   const cfg = await getActiveCredentials();
   const subjects = await cloudStore.getSubjects();
   const subjectDict = subjects.map((s) => ({
@@ -194,7 +194,6 @@ async function recognizeMistakeImage({ imageBase64, grade, semester, userHint })
   const prompt = `你是一位资深中国中小学教师。请识别图片中的错题并严格返回 JSON 对象（不要输出多余解释）：
 学生档案：${grade || '四年级'}${semester || '上册'}。
 请自动识别图片属于数学、语文还是英语中的哪一科，并输出对应 subject_id。
-家长补充提示：${userHint || '无'}
 
 候选学科、知识点与错因字典：
 ${JSON.stringify(subjectDict)}

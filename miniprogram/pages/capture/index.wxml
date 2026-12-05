@@ -44,15 +44,6 @@
         <view class="row-picker warn" wx:else bindtap="onGoSettings">未配置模型，点此前往设置 ›</view>
       </view>
 
-      <view class="hint-wrap">
-        <input
-          class="apple-input"
-          placeholder="可选补充说明，如：只识别第 3 题 / 孩子把乘号看成加号"
-          value="{{userHint}}"
-          bindinput="onUserHintInput"
-        />
-      </view>
-
       <!-- 实时耗时状态条 -->
       <view class="status-banner" wx:if="{{recognizing}}">
         <view class="dot-pulse"></view>

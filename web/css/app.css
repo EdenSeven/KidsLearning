@@ -2587,11 +2587,7 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-
-.crop-bottom-row .text-input {
-  flex: 1;
-  min-width: 180px;
+  justify-content: flex-end;
 }
 
 .review-thumb-row {

@@ -927,7 +927,7 @@ class MistakeStore {
     };
   }
 
-  createAnalyzingPlaceholder({ childId, subjectId = 'auto', userHint }) {
+  createAnalyzingPlaceholder({ childId, subjectId = 'auto' }) {
     const child = this.getChildById(childId);
     const id = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const record = {
@@ -950,7 +950,6 @@ class MistakeStore {
       variant_answer_md: '',
       status: 'analyzing',
       review_count: 0,
-      user_hint: userHint || '',
       created_at: Date.now()
     };
     this.db.mistakes.unshift(record);
