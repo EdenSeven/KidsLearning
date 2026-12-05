@@ -4142,6 +4142,22 @@ dialog.modal-dialog::backdrop {
   background: var(--accent-soft);
 }
 
+.capture-model-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.capture-model-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* ==================== 家庭双口令锁屏与云同步状态 ==================== */
 .app-shell.is-locked {
   display: none;
