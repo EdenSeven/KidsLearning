@@ -1943,6 +1943,13 @@ dialog::backdrop {
   gap: 10px;
 }
 
+/* 错因归类 + 一句话概括：上下两行，让长文本有完整宽度 */
+.edit-row-stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
 .edit-row-3 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
