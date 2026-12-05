@@ -213,7 +213,7 @@ class MistakeStore {
 
   _apiHeaders(extra = {}) {
     const headers = { ...extra };
-    if (this.syncConfig.token) {
+    if (this.syncConfig.token && !/[^\x00-\xff]/.test(this.syncConfig.token)) {
       headers['X-Family-Token'] = this.syncConfig.token;
     }
     return headers;
@@ -244,6 +244,9 @@ class MistakeStore {
 
   async loginWithToken(token) {
     const cleanToken = String(token || '').trim();
+    if (/[^\x00-\xff]/.test(cleanToken)) {
+      throw new Error('家庭口令只能包含英文、数字和英文符号，请勿包含中文或全角字符');
+    }
     const res = await fetch(`${this._apiBase()}/api/auth/login`, {
       method: 'POST',
       credentials: 'include',
