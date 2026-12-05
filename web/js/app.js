@@ -67,7 +67,13 @@ const state = {
   isRecognizing: false,
   cropDiagramMode: false,
 
-  // AI 诊断页状态
+  // AI 诊断页
+  document.getElementById('btn-capture-exit')?.addEventListener('click', () => {
+    setCapturedImage(null);
+    state.captureDraft = null;
+    setCaptureStage('pick');
+    switchPage('mistakes');
+  });状态
   analyticsSemesterMode: 'current',
   analyticsSubjectId: 'all',
   isDiagnosing: false,
@@ -2600,6 +2606,12 @@ function bindEvents() {
   });
 
   // AI 诊断页
+  document.getElementById('btn-capture-exit')?.addEventListener('click', () => {
+    setCapturedImage(null);
+    state.captureDraft = null;
+    setCaptureStage('pick');
+    switchPage('mistakes');
+  });
   document.getElementById('btn-run-ai-diagnosis').addEventListener('click', runAiDiagnosis);
   document.getElementById('btn-print-diagnosis').addEventListener('click', () => {
     const report = store.getLatestAiReport(state.currentChildId, state.analyticsSubjectId);
