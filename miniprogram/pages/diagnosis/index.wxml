@@ -1,0 +1,132 @@
+<view class="page-wrap">
+  <!-- 顶部控制栏：孩子信息 + 学科选择 + 模型选择 -->
+  <view class="card control-card">
+    <view class="control-head">
+      <view>
+        <view class="page-title">AI 学情深度诊断</view>
+        <view class="page-sub" wx:if="{{currentChild}}">
+          {{currentChild.name}} · {{currentChild.current_grade || currentChild.grade || ''}}{{currentChild.current_semester || currentChild.semester || ''}}
+        </view>
+        <view class="page-sub" wx:else>请先在错题本或设置页添加孩子档案</view>
+      </view>
+      <view class="btn-ghost btn-sm" bindtap="goSettings">设置</view>
+    </view>
+
+    <view class="picker-row">
+      <picker class="picker-col" mode="selector" range="{{subjectOptions}}" range-key="name" value="{{selectedSubjectIndex}}" bindchange="onSubjectChange">
+        <view class="picker-box">
+          <text class="picker-label">诊断范围</text>
+          <view class="picker-val">
+            <text class="picker-val-text">{{subjectOptions[selectedSubjectIndex].name || '全部学科'}}</text>
+            <text class="picker-arrow">▾</text>
+          </view>
+        </view>
+      </picker>
+
+      <picker class="picker-col" mode="selector" range="{{modelOptions}}" range-key="label" value="{{selectedModelIndex}}" bindchange="onModelChange" disabled="{{modelOptions.length === 0}}">
+        <view class="picker-box">
+          <text class="picker-label">诊断模型</text>
+          <view class="picker-val">
+            <text class="picker-val-text">{{modelOptions.length ? modelOptions[selectedModelIndex].shortLabel : '未配置模型'}}</text>
+            <text class="picker-arrow">▾</text>
+          </view>
+        </view>
+      </picker>
+    </view>
+
+    <view class="action-row">
+      <button class="btn-primary diag-run-btn" bindtap="onRunDiagnosis" disabled="{{diagnosing || !currentChild}}">
+        {{diagnosing ? '诊断分析中...' : (report ? '重新诊断' : '开始 AI 诊断')}}
+      </button>
+      <button class="btn-secondary diag-export-btn" bindtap="onExportA4" disabled="{{!report || exporting || diagnosing}}">
+        {{exporting ? '生成中...' : '导出 A4 诊断报告（Epson 云打印）'}}
+      </button>
+    </view>
+
+    <!-- 实时诊断进度横幅 -->
+    <view class="status-banner" wx:if="{{diagnosing}}">
+      <view class="status-dot"></view>
+      <text class="status-text">正在调用 {{activeModelName}} 分析 {{pendingCount}} 道待攻克错题... 已耗时 {{elapsedSeconds}}s</text>
+    </view>
+
+    <view class="warn-banner" wx:if="{{!diagnosing && modelOptions.length === 0}}" bindtap="goSettings">
+      <text>尚未配置云端大模型，点击前往「设置」添加 API Key</text>
+    </view>
+  </view>
+
+  <!-- 无孩子档案引导 -->
+  <view class="card empty-box" wx:if="{{!currentChild}}">
+    <view class="empty-title">暂无孩子档案</view>
+    <view class="empty-desc">添加孩子档案并录入错题后，AI 将按学科独立生成深度薄弱诊断与 7 天调整计划。</view>
+    <button class="btn-primary empty-btn" bindtap="goSettings">前往家庭与设置</button>
+  </view>
+
+  <!-- 尚未生成该学科诊断报告 -->
+  <view class="card empty-box" wx:elif="{{!report && !diagnosing}}">
+    <view class="empty-title">尚未生成「{{scopeLabel}}」诊断报告</view>
+    <view class="empty-desc">
+      当前范围共有 {{scopedTotal}} 道错题（待攻克 {{pendingCount}} 道）。点击上方「开始 AI 诊断」，将自动聚合薄弱知识点与错因并独立保存报告。
+    </view>
+  </view>
+
+  <!-- 完整诊断报告展示（不截断） -->
+  <block wx:if="{{report}}">
+    <!-- 报告元信息 + 总结卡片 -->
+    <view class="card summary-card">
+      <view class="summary-meta-row">
+        <view class="scope-tag">{{report.scope_label || scopeLabel}}</view>
+        <text class="meta-time">{{reportTimeText}}</text>
+      </view>
+      <view class="section-title summary-title">综合学情定性</view>
+      <text class="summary-text" user-select="true">{{report.summary}}</text>
+      <view class="meta-foot" wx:if="{{report.model_used || report.stats_meta}}">
+        <text wx:if="{{report.stats_meta}}">分析范围：共 {{report.stats_meta.total_scoped || 0}} 题 · 待攻克 {{report.stats_meta.total_pending || 0}} 题</text>
+        <text wx:if="{{report.model_used}}">模型：{{report.model_used}}</text>
+      </view>
+    </view>
+
+    <!-- 核心薄弱根因列表 -->
+    <view class="section-header" wx:if="{{rootCauses.length > 0}}">
+      <text class="section-title">核心薄弱根因与调整方案</text>
+      <text class="section-count">共 {{rootCauses.length}} 项</text>
+    </view>
+
+    <view class="card cause-card" wx:for="{{rootCauses}}" wx:key="index">
+      <view class="cause-head">
+        <view class="severity-badge {{item.severity === 'high' ? 'sev-high' : 'sev-medium'}}">
+          {{item.severity === 'high' ? '高优先' : '中优先'}}
+        </view>
+        <text class="cause-title" user-select="true">{{item.title}}</text>
+      </view>
+
+      <view class="cause-block">
+        <view class="block-label label-cause">薄弱根因</view>
+        <text class="block-text" user-select="true">{{item.causeText}}</text>
+      </view>
+
+      <view class="cause-block block-adjust" wx:if="{{item.adjustmentText}}">
+        <view class="block-label label-adjust">如何调整</view>
+        <text class="block-text" user-select="true">{{item.adjustmentText}}</text>
+      </view>
+
+      <view class="cause-foot">
+        <text class="cause-kp" wx:if="{{item.knowledge_point}}">知识点：{{item.knowledge_point}}</text>
+        <view class="btn-link" data-index="{{index}}" bindtap="onViewCauseMistakes">看错题 ›</view>
+      </view>
+    </view>
+
+    <!-- 本周靶向调整行动（完整展开） -->
+    <view class="card plan-card" wx:if="{{actionPlan.length > 0}}">
+      <view class="section-title">本周靶向调整行动</view>
+      <view class="plan-list">
+        <view class="plan-item" wx:for="{{actionPlan}}" wx:key="index">
+          <view class="plan-index">{{index + 1}}</view>
+          <text class="plan-text" user-select="true">{{item}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 隐藏 2D Canvas 用于导出 A4 诊断报告 -->
+  <canvas type="2d" id="diag-canvas" class="hidden-canvas"></canvas>
+</view>

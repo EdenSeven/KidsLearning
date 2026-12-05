@@ -1,0 +1,176 @@
+<view class="page">
+  <!-- 1. 未加入家庭空间：干净的 Apple 风格引导卡片 -->
+  <view class="onboarding-wrap" wx:if="{{!loading && !familyCode}}">
+    <view class="card hero-card">
+      <view class="hero-badge">知错智学</view>
+      <view class="hero-title">加入家庭空间</view>
+      <view class="hero-desc">输入一个专属家庭口令，爸妈和孩子的手机即可云端实时同步错题、AI 诊断与模型配置。</view>
+
+      <view class="field-group">
+        <view class="field-label">家庭口令</view>
+        <input
+          class="apple-input"
+          placeholder="例如：myfamily2026"
+          value="{{familyInput}}"
+          bindinput="onFamilyInput"
+          confirm-type="done"
+          bindconfirm="onSaveFamilyCode"
+        />
+      </view>
+
+      <button
+        class="btn-primary full-btn"
+        loading="{{savingFamily}}"
+        disabled="{{savingFamily}}"
+        bindtap="onSaveFamilyCode"
+      >
+        保存并进入
+      </button>
+    </view>
+  </view>
+
+  <!-- 2. 已加入家庭空间但尚无孩子档案：零假数据空白起步 -->
+  <view class="onboarding-wrap" wx:elif="{{!loading && children.length === 0}}">
+    <view class="card hero-card">
+      <view class="hero-badge">家庭空间 · {{familyCode}}</view>
+      <view class="hero-title">添加第一位小学习者</view>
+      <view class="hero-desc">从空白开始，只记录属于孩子的真实错题与每一步成长。</view>
+
+      <view class="field-group">
+        <view class="field-label">孩子昵称</view>
+        <input
+          class="apple-input"
+          placeholder="例如：乐乐"
+          value="{{newChildName}}"
+          bindinput="onNewChildNameInput"
+        />
+      </view>
+
+      <view class="field-row">
+        <view class="field-col">
+          <view class="field-label">所在年级</view>
+          <picker mode="selector" range="{{grades}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+            <view class="apple-picker">{{grades[gradeIndex]}} <text class="picker-arrow">▾</text></view>
+          </picker>
+        </view>
+        <view class="field-col">
+          <view class="field-label">当前学期</view>
+          <picker mode="selector" range="{{semesters}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+            <view class="apple-picker">{{semesters[semesterIndex]}} <text class="picker-arrow">▾</text></view>
+          </picker>
+        </view>
+      </view>
+
+      <button
+        class="btn-primary full-btn"
+        loading="{{savingChild}}"
+        disabled="{{savingChild}}"
+        bindtap="onCreateFirstChild"
+      >
+        开始使用错题本
+      </button>
+
+      <view class="link-row" bindtap="onGoSettings">
+        <text class="link-text">切换家庭口令或配置 AI 模型 ›</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 3. 正常错题本主视图 -->
+  <view class="content-wrap" wx:elif="{{!loading}}">
+    <!-- 顶部栏：孩子切换 + 快捷入口 -->
+    <view class="top-bar">
+      <picker mode="selector" range="{{childLabels}}" value="{{childIndex}}" bindchange="onChildSwitch">
+        <view class="child-pill">
+          <view class="child-avatar">{{currentChild.name[0] || '学'}}</view>
+          <view class="child-meta">
+            <view class="child-name">{{currentChild.name}}</view>
+            <view class="child-sub">{{currentChild.grade || currentChild.current_grade || ''}}{{currentChild.semester || currentChild.current_semester || ''}}</view>
+          </view>
+          <text class="chevron">▾</text>
+        </view>
+      </picker>
+
+      <view class="quick-links">
+        <view class="quick-btn" bindtap="onGoPractice">举一反三</view>
+        <view class="quick-btn secondary" bindtap="onGoSettings">家庭与设置</view>
+      </view>
+    </view>
+
+    <!-- 学科筛选胶囊 -->
+    <scroll-view class="subject-scroll" scroll-x="true" show-scrollbar="false">
+      <view class="subject-pills">
+        <view
+          class="pill {{selectedSubjectId === 'all' ? 'active' : ''}}"
+          data-id="all"
+          bindtap="onSelectSubject"
+        >全部学科</view>
+        <view
+          wx:for="{{subjects}}"
+          wx:key="_id"
+          class="pill {{selectedSubjectId === (item._id || item.id) ? 'active' : ''}}"
+          data-id="{{item._id || item.id}}"
+          bindtap="onSelectSubject"
+        >{{item.name}}</view>
+      </view>
+    </scroll-view>
+
+    <!-- 状态分段切换：待攻克 / 已攻克 -->
+    <view class="segmented">
+      <view
+        class="seg-item {{statusTab === 'pending' ? 'active' : ''}}"
+        data-status="pending"
+        bindtap="onSwitchStatus"
+      >待攻克 ({{pendingCount}})</view>
+      <view
+        class="seg-item {{statusTab === 'mastered' ? 'active' : ''}}"
+        data-status="mastered"
+        bindtap="onSwitchStatus"
+      >已攻克 ({{masteredCount}})</view>
+    </view>
+
+    <!-- 从 AI 诊断 / 学情报表下钻时展示的活动筛选标签 -->
+    <view class="filter-banner" wx:if="{{activeFilter}}">
+      <text class="filter-text">筛选：{{activeFilter.label}}</text>
+      <text class="filter-clear" bindtap="onClearActiveFilter">✕ 清除</text>
+    </view>
+
+    <!-- 紧凑双行 Apple 风格错题卡片列表 -->
+    <view class="mistake-list" wx:if="{{mistakes.length > 0}}">
+      <view
+        class="mistake-card"
+        wx:for="{{mistakes}}"
+        wx:key="_key"
+        data-id="{{item._key}}"
+        bindtap="onOpenDetail"
+      >
+        <view class="card-line1">
+          <view class="line1-left">
+            <text class="subj-tag">{{item.subjectName}}</text>
+            <text class="kp-text">{{item.knowledge_point || '综合知识点'}}</text>
+          </view>
+          <view class="line1-right">
+            <text class="reason-tag" wx:if="{{item.error_reason}}">{{item.error_reason}}</text>
+            <text class="status-tag mastered" wx:if="{{item.status === 'mastered'}}">已攻克</text>
+            <text class="status-tag stubborn" wx:elif="{{item.isStubborn}}">练过{{item.reviewCount}}次</text>
+            <text class="status-tag reviewed" wx:elif="{{item.reviewCount > 0}}">练{{item.reviewCount}}次</text>
+          </view>
+        </view>
+        <view class="card-line2">{{item.previewText}}</view>
+      </view>
+    </view>
+
+    <!-- 空状态 -->
+    <view class="card empty-card" wx:else>
+      <view class="empty-title">{{statusTab === 'pending' ? '暂无待攻克错题' : '还没有已攻克的错题'}}</view>
+      <view class="empty-sub">
+        {{activeFilter ? '当前筛选条件下没有匹配错题，可点击上方清除筛选。' : (statusTab === 'pending' ? '拍一道错题，让 AI 帮你拆解错因并生成同类变式题。' : '在错题详情页点击「标记为已攻克」，积累孩子的攻克足迹。')}}
+      </view>
+      <button class="btn-primary empty-btn" wx:if="{{statusTab === 'pending' && !activeFilter}}" bindtap="onGoCapture">
+        去拍第一道错题
+      </button>
+    </view>
+  </view>
+
+  <view class="loading-box" wx:if="{{loading}}">加载中...</view>
+</view>

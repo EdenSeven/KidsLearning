@@ -1,0 +1,270 @@
+.page {
+  min-height: 100vh;
+  background: #F5F5F7;
+  padding: 20rpx 28rpx 160rpx;
+  box-sizing: border-box;
+}
+
+.loading-box {
+  text-align: center;
+  color: #8E8E93;
+  font-size: 28rpx;
+  padding: 120rpx 0;
+}
+
+/* Subject pills */
+.subject-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 18rpx;
+}
+
+.subject-pills {
+  display: inline-flex;
+  gap: 14rpx;
+  padding: 4rpx 0;
+}
+
+.pill {
+  display: inline-block;
+  font-size: 26rpx;
+  color: #6E6E73;
+  background: #FFFFFF;
+  padding: 12rpx 26rpx;
+  border-radius: 999rpx;
+  font-weight: 500;
+}
+
+.pill.active {
+  background: #1D1D1F;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+/* Toolbar */
+.toolbar-card {
+  background: #FFFFFF;
+  border-radius: 22rpx;
+  padding: 22rpx 24rpx;
+  margin-bottom: 18rpx;
+  box-shadow: 0 2rpx 14rpx rgba(0, 0, 0, 0.03);
+}
+
+.toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
+.select-all {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.select-all-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1D1D1F;
+}
+
+.checkbox {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  border: 2rpx solid #C7C7CC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.checkbox.checked {
+  background: #007AFF;
+  border-color: #007AFF;
+}
+
+.option-chips {
+  display: flex;
+  gap: 14rpx;
+  flex-wrap: wrap;
+}
+
+.opt-chip {
+  font-size: 23rpx;
+  color: #6E6E73;
+  background: #F5F5F7;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  font-weight: 500;
+}
+
+.opt-chip.active {
+  color: #007AFF;
+  background: rgba(0, 122, 255, 0.1);
+  font-weight: 600;
+}
+
+/* Practice list */
+.list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.practice-card {
+  background: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 24rpx 26rpx;
+  box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.03);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.check-hit {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.subj-tag {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #007AFF;
+  background: rgba(0, 122, 255, 0.1);
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  flex-shrink: 0;
+}
+
+.kp-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1D1D1F;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.master-btn {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #248A3D;
+  background: rgba(52, 199, 89, 0.14);
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+}
+
+.variant-body {
+  background: #F9F9FB;
+  border-radius: 16rpx;
+  padding: 18rpx 20rpx;
+  margin-bottom: 16rpx;
+}
+
+.variant-text {
+  display: block;
+  font-size: 27rpx;
+  line-height: 1.65;
+  color: #2C2C2E;
+  white-space: pre-wrap;
+}
+
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.foot-link {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #007AFF;
+}
+
+.foot-link.muted {
+  color: #8E8E93;
+  font-weight: 500;
+}
+
+.answer-box {
+  margin-top: 16rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 14rpx;
+  background: rgba(52, 199, 89, 0.08);
+}
+
+.answer-text {
+  display: block;
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: #1D1D1F;
+  white-space: pre-wrap;
+}
+
+/* Empty card */
+.empty-card {
+  background: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 72rpx 36rpx;
+  text-align: center;
+  margin-top: 28rpx;
+}
+
+.empty-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1D1D1F;
+  margin-bottom: 14rpx;
+}
+
+.empty-sub {
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #8E8E93;
+}
+
+/* Bottom export bar */
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 20rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.05);
+  z-index: 20;
+}
+
+.export-btn {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 20rpx;
+  background: #007AFF;
+  color: #FFFFFF;
+  font-size: 29rpx;
+  font-weight: 600;
+  padding: 0;
+}
+
+.hidden-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1240px;
+  height: 1754px;
+  pointer-events: none;
+}

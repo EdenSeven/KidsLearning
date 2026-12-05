@@ -20,3 +20,6 @@ Thumbs.db
 
 # WorkBuddy 本地项目数据（工作日志/记忆，仅本机使用）
 .workbuddy/
+
+# 微信开发者工具个人本地设置（各机器不同，不入库）
+project.private.config.json

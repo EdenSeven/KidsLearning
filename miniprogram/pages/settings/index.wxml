@@ -1,0 +1,232 @@
+<view class="page-wrap">
+  <!-- Section 1: 家庭共享空间 -->
+  <view class="card section-card">
+    <view class="section-title">家庭共享空间</view>
+    <view class="section-desc">同一家庭口令下的多部手机自动共享孩子错题本、学情报告与大模型配置。</view>
+
+    <view class="family-code-box">
+      <view>
+        <view class="field-caption">当前家庭口令</view>
+        <view class="family-code-val">{{familyCode || '未设置'}}</view>
+      </view>
+      <view class="btn-ghost btn-sm" bindtap="onCopyFamilyCode" wx:if="{{familyCode}}">复制口令</view>
+    </view>
+
+    <view class="inline-form">
+      <input
+        class="text-input flex-input"
+        placeholder="输入新家庭口令（如 myfamily2026）"
+        value="{{familyCodeInput}}"
+        bindinput="onFamilyCodeInput"
+      />
+      <button class="btn-primary inline-btn" bindtap="onSaveFamilyCode">切换/保存</button>
+    </view>
+  </view>
+
+  <!-- Section 2: 孩子档案管理 -->
+  <view class="card section-card">
+    <view class="card-head">
+      <view class="section-title">孩子档案管理</view>
+      <view class="btn-ghost btn-sm" bindtap="toggleChildForm">{{showChildForm ? '收起' : '+ 添加孩子'}}</view>
+    </view>
+
+    <view class="empty-inline" wx:if="{{children.length === 0}}">
+      尚未添加孩子档案，请点击右上角「+ 添加孩子」。
+    </view>
+
+    <view class="child-list" wx:else>
+      <view
+        class="child-item {{item._id === currentChildId ? 'is-active' : ''}}"
+        wx:for="{{children}}"
+        wx:key="_id"
+      >
+        <view class="child-main" data-id="{{item._id}}" bindtap="onSwitchChild">
+          <view class="child-title-row">
+            <text class="child-name">{{item.name}}</text>
+            <text class="active-badge" wx:if="{{item._id === currentChildId}}">当前使用</text>
+          </view>
+          <view class="child-meta">
+            {{item.current_grade || item.grade || '未设年级'}} · {{item.current_semester || item.semester || '上册'}}
+          </view>
+        </view>
+        <view class="child-actions">
+          <view
+            class="act-btn act-primary"
+            wx:if="{{item._id !== currentChildId}}"
+            data-id="{{item._id}}"
+            bindtap="onSwitchChild"
+          >切换</view>
+          <view
+            class="act-btn act-danger"
+            data-id="{{item._id}}"
+            data-name="{{item.name}}"
+            bindtap="onDeleteChild"
+          >删除</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 添加孩子表单 -->
+    <view class="sub-form" wx:if="{{showChildForm}}">
+      <view class="sub-form-title">新增孩子档案</view>
+      <view class="form-item">
+        <text class="form-label">孩子姓名/昵称</text>
+        <input class="text-input" placeholder="例如：乐乐" value="{{childForm.name}}" bindinput="onChildNameInput" />
+      </view>
+      <view class="form-row-2">
+        <picker class="form-col" mode="selector" range="{{gradeOptions}}" value="{{childForm.gradeIndex}}" bindchange="onGradeChange">
+          <view class="picker-field">
+            <text class="form-label">年级</text>
+            <view class="picker-value">{{gradeOptions[childForm.gradeIndex]}} ▾</view>
+          </view>
+        </picker>
+        <picker class="form-col" mode="selector" range="{{semesterOptions}}" value="{{childForm.semesterIndex}}" bindchange="onSemesterChange">
+          <view class="picker-field">
+            <text class="form-label">学期</text>
+            <view class="picker-value">{{semesterOptions[childForm.semesterIndex]}} ▾</view>
+          </view>
+        </picker>
+      </view>
+      <button class="btn-primary full-btn" bindtap="onAddChild">保存孩子档案</button>
+    </view>
+  </view>
+
+  <!-- Section 3: 云端共享大模型配置 -->
+  <view class="card section-card">
+    <view class="card-head">
+      <view class="section-title">云端共享大模型配置</view>
+      <view class="btn-ghost btn-sm" bindtap="onOpenNewProfileForm">+ 新增模型配置</view>
+    </view>
+    <view class="section-desc">支持 OpenAI 兼容接口（通义千问、DeepSeek、豆包、小米 MiMo、腾讯混元等），通过云函数安全转发。</view>
+
+    <!-- 已保存的配置列表 -->
+    <view class="empty-inline" wx:if="{{profiles.length === 0}}">
+      暂未配置大模型，点击右上角「+ 新增模型配置」即可启用拍照识题与 AI 深度诊断。
+    </view>
+
+    <view class="profile-list" wx:else>
+      <view
+        class="profile-card {{item.id === activeProfileId ? 'is-active' : ''}}"
+        wx:for="{{profiles}}"
+        wx:key="id"
+      >
+        <view class="profile-head">
+          <view class="profile-info">
+            <view class="profile-title-row">
+              <text class="profile-name">{{item.name}}</text>
+              <text class="active-badge" wx:if="{{item.id === activeProfileId}}">当前启用</text>
+            </view>
+            <view class="profile-url">{{item.apiUrl}}</view>
+          </view>
+        </view>
+
+        <!-- 模型选择标签 -->
+        <view class="model-chips" wx:if="{{item.models && item.models.length > 0}}">
+          <view
+            class="model-chip {{item.id === activeProfileId && m === activeModel ? 'is-selected' : ''}}"
+            wx:for="{{item.models}}"
+            wx:for-item="m"
+            wx:key="*this"
+            data-profile-id="{{item.id}}"
+            data-model-id="{{m}}"
+            bindtap="onSelectModel"
+          >
+            {{m}}
+          </view>
+        </view>
+
+        <!-- 编辑 / 删除独立操作栏 -->
+        <view class="profile-actions">
+          <view class="act-btn act-ghost" data-id="{{item.id}}" bindtap="onEditProfile">编辑</view>
+          <view class="act-btn act-danger" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteProfile">删除</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 新增/编辑模型配置表单 -->
+    <view class="sub-form" wx:if="{{showProfileForm}}">
+      <view class="card-head sub-head">
+        <text class="sub-form-title">{{editingProfileId ? '编辑模型配置' : '新增模型配置'}}</text>
+        <text class="cancel-link" bindtap="onCancelProfileForm">取消</text>
+      </view>
+
+      <!-- 厂商快捷预设 Chips -->
+      <view class="form-item">
+        <text class="form-label">选择厂商预设</text>
+        <view class="preset-chips">
+          <view
+            class="preset-chip {{profileForm.preset === item.key ? 'is-selected' : ''}}"
+            wx:for="{{presetChips}}"
+            wx:key="key"
+            data-key="{{item.key}}"
+            bindtap="onSelectPreset"
+          >
+            {{item.label}}
+          </view>
+        </view>
+        <view class="preset-note" wx:if="{{presetNote}}">{{presetNote}}</view>
+      </view>
+
+      <view class="form-item">
+        <text class="form-label">配置名称</text>
+        <input
+          class="text-input"
+          placeholder="例如：通义千问主账号"
+          value="{{profileForm.name}}"
+          data-field="name"
+          bindinput="onProfileFieldInput"
+        />
+      </view>
+
+      <view class="form-item">
+        <text class="form-label">API Base URL</text>
+        <input
+          class="text-input"
+          placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
+          value="{{profileForm.apiUrl}}"
+          data-field="apiUrl"
+          bindinput="onProfileFieldInput"
+        />
+      </view>
+
+      <view class="form-item">
+        <text class="form-label">API Key</text>
+        <input
+          class="text-input"
+          password="{{!showApiKey}}"
+          placeholder="sk-..."
+          value="{{profileForm.apiKey}}"
+          data-field="apiKey"
+          bindinput="onProfileFieldInput"
+        />
+        <view class="toggle-key-row">
+          <text class="toggle-key-link" bindtap="toggleShowApiKey">{{showApiKey ? '隐藏 Key' : '显示 Key'}}</text>
+        </view>
+      </view>
+
+      <view class="form-item">
+        <view class="label-row">
+          <text class="form-label">可用模型列表（逗号分隔）</text>
+          <text class="fetch-link" bindtap="onFetchModels">{{fetchingModels ? '获取中...' : '自动获取模型'}}</text>
+        </view>
+        <textarea
+          class="text-area"
+          placeholder="例如：qwen-vl-max, qwen-plus, qwen-max"
+          value="{{profileForm.modelsText}}"
+          data-field="modelsText"
+          bindinput="onProfileFieldInput"
+          auto-height
+        />
+      </view>
+
+      <view class="form-btn-row">
+        <button class="btn-secondary half-btn" bindtap="onTestConnection" disabled="{{testingConnection}}">
+          {{testingConnection ? '测试中...' : '测试连通性'}}
+        </button>
+        <button class="btn-primary half-btn" bindtap="onSaveProfile" disabled="{{savingProfile}}">
+          {{savingProfile ? '保存中...' : '保存配置'}}
+        </button>
+      </view>
+    </view>
+  </view>
+</view>

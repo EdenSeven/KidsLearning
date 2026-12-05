@@ -1,0 +1,284 @@
+.page {
+  min-height: 100vh;
+  background: #F5F5F7;
+  padding: 24rpx 28rpx 64rpx;
+  box-sizing: border-box;
+}
+
+.card {
+  background: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.03);
+}
+
+.setup-card {
+  text-align: center;
+  padding: 64rpx 36rpx;
+  margin-top: 60rpx;
+}
+
+.setup-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #1D1D1F;
+  margin-bottom: 14rpx;
+}
+
+.setup-desc {
+  font-size: 27rpx;
+  color: #6E6E73;
+  line-height: 1.6;
+  margin-bottom: 36rpx;
+}
+
+.child-bar {
+  display: flex;
+  align-items: center;
+  font-size: 25rpx;
+  color: #6E6E73;
+  margin-bottom: 18rpx;
+  padding: 0 8rpx;
+}
+
+.child-bar-name {
+  color: #1D1D1F;
+  font-weight: 600;
+}
+
+.image-drop {
+  background: #F5F5F7;
+  border: 2rpx dashed #C7C7CC;
+  border-radius: 20rpx;
+  padding: 56rpx 32rpx;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.camera-icon {
+  font-size: 56rpx;
+  margin-bottom: 12rpx;
+}
+
+.drop-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1D1D1F;
+  margin-bottom: 8rpx;
+}
+
+.drop-sub {
+  font-size: 24rpx;
+  color: #8E8E93;
+}
+
+.preview-wrap {
+  margin-bottom: 24rpx;
+}
+
+.preview-img {
+  width: 100%;
+  height: 400rpx;
+  border-radius: 18rpx;
+  background: #F5F5F7;
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16rpx;
+  margin-top: 14rpx;
+}
+
+.mini-btn {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #007AFF;
+  background: rgba(0, 122, 255, 0.1);
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+}
+
+.mini-btn.danger {
+  color: #FF3B30;
+  background: rgba(255, 59, 48, 0.1);
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #F2F2F7;
+}
+
+.row-label {
+  font-size: 27rpx;
+  color: #3A3A3C;
+  font-weight: 500;
+  flex-shrink: 0;
+  margin-right: 20rpx;
+}
+
+.row-picker {
+  font-size: 27rpx;
+  color: #1D1D1F;
+  font-weight: 600;
+  text-align: right;
+  max-width: 440rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-picker.warn {
+  color: #FF9500;
+}
+
+.arrow {
+  color: #8E8E93;
+  font-size: 22rpx;
+}
+
+.hint-wrap {
+  margin: 22rpx 0;
+}
+
+.apple-input {
+  height: 80rpx;
+  background: #F5F5F7;
+  border-radius: 16rpx;
+  padding: 0 22rpx;
+  font-size: 27rpx;
+  color: #1D1D1F;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.apple-picker {
+  height: 80rpx;
+  line-height: 80rpx;
+  background: #F5F5F7;
+  border-radius: 16rpx;
+  padding: 0 22rpx;
+  font-size: 27rpx;
+  color: #1D1D1F;
+}
+
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  background: rgba(0, 122, 255, 0.08);
+  color: #007AFF;
+  padding: 18rpx 22rpx;
+  border-radius: 16rpx;
+  font-size: 25rpx;
+  margin-bottom: 20rpx;
+}
+
+.dot-pulse {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #007AFF;
+  flex-shrink: 0;
+}
+
+.btn-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.main-btn {
+  flex: 1;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 20rpx;
+  background: #007AFF;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  padding: 0;
+}
+
+.manual-link {
+  font-size: 26rpx;
+  color: #007AFF;
+  font-weight: 500;
+  padding: 12rpx 8rpx;
+  flex-shrink: 0;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 24rpx;
+}
+
+.section-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1D1D1F;
+}
+
+.section-tip {
+  font-size: 23rpx;
+  color: #8E8E93;
+}
+
+.grid-2 {
+  display: flex;
+  gap: 18rpx;
+}
+
+.grid-2 .field {
+  flex: 1;
+}
+
+.field {
+  margin-bottom: 22rpx;
+}
+
+.field-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #6E6E73;
+  margin-bottom: 10rpx;
+}
+
+.apple-textarea {
+  width: 100%;
+  min-height: 140rpx;
+  background: #F5F5F7;
+  border-radius: 16rpx;
+  padding: 18rpx 22rpx;
+  font-size: 27rpx;
+  line-height: 1.55;
+  color: #1D1D1F;
+  box-sizing: border-box;
+}
+
+.apple-textarea.short {
+  min-height: 96rpx;
+}
+
+.full-btn {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 20rpx;
+  background: #007AFF;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  padding: 0;
+}
+
+.save-btn {
+  margin-top: 12rpx;
+  background: #34C759;
+}

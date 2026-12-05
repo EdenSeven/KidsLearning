@@ -1,0 +1,98 @@
+<view class="page">
+  <!-- 学科筛选胶囊 -->
+  <scroll-view class="subject-scroll" scroll-x="true" show-scrollbar="false">
+    <view class="subject-pills">
+      <view
+        class="pill {{selectedSubjectId === 'all' ? 'active' : ''}}"
+        data-id="all"
+        bindtap="onSelectSubject"
+      >全部学科</view>
+      <view
+        wx:for="{{subjects}}"
+        wx:key="_id"
+        class="pill {{selectedSubjectId === (item._id || item.id) ? 'active' : ''}}"
+        data-id="{{item._id || item.id}}"
+        bindtap="onSelectSubject"
+      >{{item.name}}</view>
+    </view>
+  </scroll-view>
+
+  <!-- 组卷选项与全选栏 -->
+  <view class="toolbar-card" wx:if="{{!loading && items.length > 0}}">
+    <view class="toolbar-top">
+      <view class="select-all" bindtap="onToggleSelectAll">
+        <view class="checkbox {{allSelected ? 'checked' : ''}}">
+          <text wx:if="{{allSelected}}">✓</text>
+        </view>
+        <text class="select-all-text">全选（已选 {{selectedCount}}/{{items.length}} 题）</text>
+      </view>
+    </view>
+
+    <view class="option-chips">
+      <view class="opt-chip {{includeVariants ? 'active' : ''}}" bindtap="onToggleIncludeVariants">
+        {{includeVariants ? '✓ ' : ''}}含同类变式题
+      </view>
+      <view class="opt-chip {{includeAnswers ? 'active' : ''}}" bindtap="onToggleIncludeAnswers">
+        {{includeAnswers ? '✓ ' : ''}}文末附参考答案
+      </view>
+    </view>
+  </view>
+
+  <!-- 变式练习题列表 -->
+  <view class="list-wrap" wx:if="{{!loading && items.length > 0}}">
+    <view class="practice-card" wx:for="{{items}}" wx:key="_key">
+      <view class="card-head">
+        <view class="check-hit" data-id="{{item._key}}" bindtap="onToggleItem">
+          <view class="checkbox {{selectedMap[item._key] ? 'checked' : ''}}">
+            <text wx:if="{{selectedMap[item._key]}}">✓</text>
+          </view>
+          <text class="subj-tag">{{item.subjectName}}</text>
+          <text class="kp-name">{{item.knowledge_point || '综合知识点'}}</text>
+        </view>
+
+        <view class="master-btn" data-id="{{item._key}}" bindtap="onQuickMaster">已攻克</view>
+      </view>
+
+      <view class="variant-body" data-id="{{item._key}}" bindtap="onOpenDetail">
+        <text class="variant-text">{{item.variant_question_md}}</text>
+      </view>
+
+      <view class="card-foot">
+        <text
+          class="foot-link"
+          wx:if="{{item.variant_answer_md}}"
+          data-index="{{index}}"
+          bindtap="onToggleAnswer"
+        >{{item.showAnswer ? '收起参考答案 ▲' : '查看参考答案 ▼'}}</text>
+        <text class="foot-link muted" data-id="{{item._key}}" bindtap="onOpenDetail">查看原题 ›</text>
+      </view>
+
+      <view class="answer-box" wx:if="{{item.showAnswer && item.variant_answer_md}}">
+        <text class="answer-text" user-select="true">{{item.variant_answer_md}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-card" wx:elif="{{!loading}}">
+    <view class="empty-title">暂无待攻克的变式练习题</view>
+    <view class="empty-sub">拍照识别错题或在错题详情页点击「AI 换一题」，即可在此汇总练习并一键导出 A4 补弱卷。</view>
+  </view>
+
+  <view class="loading-box" wx:if="{{loading}}">加载中...</view>
+
+  <!-- 底部悬浮导出栏 -->
+  <view class="bottom-bar" wx:if="{{!loading && items.length > 0}}">
+    <button
+      class="export-btn"
+      loading="{{exporting}}"
+      disabled="{{exporting || selectedCount === 0}}"
+      bindtap="onExportA4Paper"
+    >
+      导出 A4 补弱卷（Epson 云打印）· {{selectedCount}} 题
+    </button>
+  </view>
+
+  <!-- 隐藏 2D Canvas，用于导出 A4 补弱卷 -->
+  <canvas type="2d" id="paper-canvas" class="hidden-canvas"></canvas>
+</view>

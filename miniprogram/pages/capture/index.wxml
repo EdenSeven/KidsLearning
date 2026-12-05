@@ -1,0 +1,195 @@
+<view class="page">
+  <!-- 未完成基础引导时 -->
+  <view class="card setup-card" wx:if="{{ready && needSetup}}">
+    <view class="setup-title">先完成家庭与孩子设置</view>
+    <view class="setup-desc">{{setupHint}}</view>
+    <button class="btn-primary full-btn" bindtap="onGoMistakes">前往错题本设置</button>
+  </view>
+
+  <view wx:elif="{{ready}}">
+    <!-- 顶部当前孩子提示 -->
+    <view class="child-bar">
+      <text class="child-bar-label">当前录入给：</text>
+      <text class="child-bar-name">{{currentChild.name}}（{{currentChild.grade || currentChild.current_grade || ''}}{{currentChild.semester || currentChild.current_semester || ''}}）</text>
+    </view>
+
+    <!-- 拍照/选图卡片 -->
+    <view class="card capture-card">
+      <view class="image-drop" wx:if="{{!imagePath}}" bindtap="onChooseImage">
+        <view class="camera-icon">📷</view>
+        <view class="drop-title">拍照或从相册选择错题</view>
+        <view class="drop-sub">建议拍清晰整道题及孩子的作答痕迹，识别更准确</view>
+      </view>
+
+      <view class="preview-wrap" wx:else>
+        <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindtap="onPreviewImage" />
+        <view class="preview-actions">
+          <view class="mini-btn" bindtap="onChooseImage">重新选图</view>
+          <view class="mini-btn danger" bindtap="onClearImage">移除图片</view>
+        </view>
+      </view>
+
+      <!-- 提示与 AI 模型选择（学科由 AI 自动识别，核对页可修改） -->
+      <view class="form-row">
+        <view class="row-label">AI 模型</view>
+        <picker
+          wx:if="{{hasAiModel}}"
+          mode="selector"
+          range="{{modelLabels}}"
+          value="{{modelIndex}}"
+          bindchange="onModelPickerChange"
+        >
+          <view class="row-picker model-picker">{{modelLabels[modelIndex]}} <text class="arrow">▾</text></view>
+        </picker>
+        <view class="row-picker warn" wx:else bindtap="onGoSettings">未配置模型，点此前往设置 ›</view>
+      </view>
+
+      <view class="hint-wrap">
+        <input
+          class="apple-input"
+          placeholder="可选补充说明，如：只识别第 3 题 / 孩子把乘号看成加号"
+          value="{{userHint}}"
+          bindinput="onUserHintInput"
+        />
+      </view>
+
+      <!-- 实时耗时状态条 -->
+      <view class="status-banner" wx:if="{{recognizing}}">
+        <view class="dot-pulse"></view>
+        <text>{{statusText}}</text>
+      </view>
+
+      <view class="btn-row">
+        <button
+          class="btn-primary main-btn"
+          loading="{{recognizing}}"
+          disabled="{{recognizing}}"
+          bindtap="onRecognize"
+        >
+          {{recognizing ? 'AI 识别中...' : 'AI 识别题目'}}
+        </button>
+        <view class="manual-link" wx:if="{{!showReview}}" bindtap="onOpenManualReview">手动录入</view>
+      </view>
+    </view>
+
+    <!-- 可编辑核对卡片 -->
+    <view class="card review-card" wx:if="{{showReview}}">
+      <view class="section-header">
+        <view class="section-title">核对与编辑错题</view>
+        <view class="section-tip">可直接修改任意字段</view>
+      </view>
+
+      <view class="grid-2">
+        <view class="field">
+          <view class="field-label">学科</view>
+          <picker mode="selector" range="{{formSubjectNames}}" value="{{formSubjectIndex}}" bindchange="onFormSubjectChange">
+            <view class="apple-picker">{{formSubjectNames[formSubjectIndex] || '请选择'}} ▾</view>
+          </picker>
+        </view>
+        <view class="field">
+          <view class="field-label">难度</view>
+          <picker mode="selector" range="{{difficulties}}" value="{{difficultyIndex}}" bindchange="onDifficultyChange">
+            <view class="apple-picker">{{difficulties[difficultyIndex]}} ▾</view>
+          </picker>
+        </view>
+      </view>
+
+      <view class="grid-2">
+        <view class="field">
+          <view class="field-label">知识点</view>
+          <input
+            class="apple-input"
+            placeholder="如：分数加减法"
+            value="{{form.knowledge_point}}"
+            data-field="knowledge_point"
+            bindinput="onFormInput"
+          />
+        </view>
+        <view class="field">
+          <view class="field-label">主要错因</view>
+          <input
+            class="apple-input"
+            placeholder="如：审题漏条件"
+            value="{{form.error_reason}}"
+            data-field="error_reason"
+            bindinput="onFormInput"
+          />
+        </view>
+      </view>
+
+      <view class="field">
+        <view class="field-label">原题内容 *</view>
+        <textarea
+          class="apple-textarea"
+          auto-height
+          maxlength="2000"
+          placeholder="识别后的原题文本..."
+          value="{{form.question_md}}"
+          data-field="question_md"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="field-label">错答记录</view>
+        <textarea
+          class="apple-textarea short"
+          auto-height
+          maxlength="800"
+          placeholder="记录孩子当时错在哪里..."
+          value="{{form.wrong_note}}"
+          data-field="wrong_note"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="field-label">AI 解析与正解</view>
+        <textarea
+          class="apple-textarea"
+          auto-height
+          maxlength="3000"
+          placeholder="错因点拨与正确解答步骤..."
+          value="{{form.analysis_md}}"
+          data-field="analysis_md"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="field-label">举一反三（同类变式题）</view>
+        <textarea
+          class="apple-textarea short"
+          auto-height
+          maxlength="1500"
+          placeholder="AI 生成的巩固练习题..."
+          value="{{form.variant_question_md}}"
+          data-field="variant_question_md"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="field-label">变式题参考答案</view>
+        <textarea
+          class="apple-textarea short"
+          auto-height
+          maxlength="1500"
+          placeholder="变式题参考答案与思路..."
+          value="{{form.variant_answer_md}}"
+          data-field="variant_answer_md"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <button
+        class="btn-primary full-btn save-btn"
+        loading="{{saving}}"
+        disabled="{{saving}}"
+        bindtap="onSaveMistake"
+      >
+        保存到错题本
+      </button>
+    </view>
+  </view>
+</view>

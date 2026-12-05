@@ -1,0 +1,9 @@
+{
+  "name": "familyInit",
+  "version": "1.0.0",
+  "description": "CloudBase collections setup and family_code verification/creation for KidsLearning Mini Program",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

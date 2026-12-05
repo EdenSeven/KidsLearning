@@ -1,0 +1,200 @@
+<view class="page-wrap">
+  <!-- 顶部栏：孩子信息 + 学科筛选 -->
+  <view class="card header-card">
+    <view class="header-top">
+      <view>
+        <view class="page-title">学情报表</view>
+        <view class="page-sub" wx:if="{{currentChild}}">
+          {{currentChild.name}} · {{currentChild.current_grade || currentChild.grade || ''}}{{currentChild.current_semester || currentChild.semester || ''}}
+        </view>
+        <view class="page-sub" wx:else>请先添加孩子档案</view>
+      </view>
+      <picker mode="selector" range="{{subjectOptions}}" range-key="name" value="{{selectedSubjectIndex}}" bindchange="onSubjectChange">
+        <view class="subject-pill">
+          <text>{{subjectOptions[selectedSubjectIndex].name || '全部学科'}}</text>
+          <text class="pill-arrow">▾</text>
+        </view>
+      </picker>
+    </view>
+
+    <!-- 紧凑 4-KPI 网格 -->
+    <view class="kpi-grid">
+      <view class="kpi-item">
+        <view class="kpi-num num-warn">{{kpi.pending}}</view>
+        <view class="kpi-label">待攻克</view>
+      </view>
+      <view class="kpi-item">
+        <view class="kpi-num num-success">{{kpi.mastered}}</view>
+        <view class="kpi-label">已攻克</view>
+      </view>
+      <view class="kpi-item">
+        <view class="kpi-num num-primary">{{kpi.masteryRate}}%</view>
+        <view class="kpi-label">总体攻克率</view>
+      </view>
+      <view class="kpi-item">
+        <view class="kpi-num num-danger">{{kpi.stubborn}}</view>
+        <view class="kpi-label">顽固反复题</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 无孩子引导 -->
+  <view class="card empty-box" wx:if="{{!currentChild}}">
+    <view class="empty-title">暂无孩子档案</view>
+    <view class="empty-desc">添加孩子档案并录入错题后，这里将实时呈现攻克足迹、学科掌握度与错因分布。</view>
+    <button class="btn-primary empty-btn" bindtap="goSettings">前往家庭与设置</button>
+  </view>
+
+  <block wx:if="{{currentChild}}">
+    <!-- 每日进步与攻克足迹 -->
+    <view class="card footprint-card">
+      <view class="card-head">
+        <text class="section-title">每日进步与攻克足迹</text>
+        <view class="streak-pill">已连续学习 {{progress.streakDays}} 天</view>
+      </view>
+
+      <view class="footprint-metrics">
+        <view class="metric-line">
+          今日已攻克 <text class="hl-green">{{progress.todayMastered}}</text> 题 · 练习 <text class="hl-blue">{{progress.todayReviewed}}</text> 次
+        </view>
+        <view class="metric-sub">
+          累计已攻克 {{progress.totalMastered}} 道难题（含 {{progress.stubbornMastered}} 道顽固题）
+        </view>
+      </view>
+
+      <!-- 7 日堆叠迷你柱状图 -->
+      <view class="chart-wrap">
+        <view class="bar-cols">
+          <view class="bar-col" wx:for="{{barDays}}" wx:key="key">
+            <view class="bar-count">{{item.total > 0 ? item.total : ''}}</view>
+            <view class="bar-track">
+              <view class="bar-stack" wx:if="{{item.total > 0}}">
+                <view class="bar-seg seg-reviewed" style="height: {{item.reviewedPx}}rpx;" wx:if="{{item.reviewed > 0}}"></view>
+                <view class="bar-seg seg-mastered" style="height: {{item.masteredPx}}rpx;" wx:if="{{item.mastered > 0}}"></view>
+              </view>
+              <view class="bar-empty-dot" wx:else></view>
+            </view>
+            <view class="bar-label {{item.isToday ? 'is-today' : ''}}">{{item.label}}</view>
+          </view>
+        </view>
+
+        <view class="bar-legend">
+          <view class="legend-item">
+            <view class="legend-dot dot-green"></view>
+            <text>已攻克</text>
+          </view>
+          <view class="legend-item">
+            <view class="legend-dot dot-blue"></view>
+            <text>练习次数</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 各学科掌握情况（3 列圆环卡片） -->
+    <view class="card subjects-card" wx:if="{{subjectCards.length > 0}}">
+      <view class="card-head">
+        <text class="section-title">各学科掌握情况</text>
+        <text class="head-hint">点击学科快速筛选</text>
+      </view>
+
+      <view class="subject-grid">
+        <view
+          class="subject-ring-card {{selectedSubjectId === item._id ? 'is-selected' : ''}}"
+          wx:for="{{subjectCards}}"
+          wx:key="_id"
+          data-id="{{item._id}}"
+          bindtap="onTapSubjectCard"
+        >
+          <view class="ring-outer" style="background: {{item.ringBg}};">
+            <view class="ring-inner">
+              <text class="ring-pct">{{item.rate}}%</text>
+            </view>
+          </view>
+          <view class="ring-name">{{item.name}}</view>
+          <view class="ring-meta">待 {{item.pending}} / 过 {{item.mastered}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 薄弱知识点排行 -->
+    <view class="card kp-card">
+      <view class="card-head">
+        <text class="section-title">薄弱知识点排行</text>
+        <text class="head-hint">点击下钻错题</text>
+      </view>
+
+      <view class="empty-inline" wx:if="{{knowledgeList.length === 0}}">
+        当前范围暂无待攻克的薄弱知识点，继续保持！
+      </view>
+
+      <view class="kp-list" wx:else>
+        <view
+          class="kp-item"
+          wx:for="{{knowledgeList}}"
+          wx:key="key"
+          data-index="{{index}}"
+          bindtap="onTapKnowledge"
+        >
+          <view class="kp-row-top">
+            <view class="kp-left">
+              <view class="kp-rank {{index < 3 ? 'rank-top' : ''}}">{{index + 1}}</view>
+              <text class="kp-name">{{item.knowledge_point}}</text>
+              <text class="kp-subj" wx:if="{{item.subjectName}}">{{item.subjectName}}</text>
+            </view>
+            <view class="kp-right">
+              <text class="kp-count">{{item.count}} 题</text>
+              <text class="kp-arrow">›</text>
+            </view>
+          </view>
+          <view class="kp-bar-bg">
+            <view class="kp-bar-fill" style="width: {{item.barPct}}%;"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 错因分布（圆环图 + 交互图例） -->
+    <view class="card reason-card">
+      <view class="card-head">
+        <text class="section-title">错因分布</text>
+        <text class="head-hint">点击图例查看错题</text>
+      </view>
+
+      <view class="empty-inline" wx:if="{{reasonList.length === 0}}">
+        当前范围暂无错因记录，录入错题后自动聚合。
+      </view>
+
+      <view class="donut-layout" wx:else>
+        <view class="donut-box">
+          <view class="donut-ring" style="background: {{donutBg}};">
+            <view class="donut-hole">
+              <text class="donut-total">{{reasonTotal}}</text>
+              <text class="donut-sub">总题数</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="reason-legend">
+          <view
+            class="reason-row"
+            wx:for="{{reasonList}}"
+            wx:key="reason"
+            data-index="{{index}}"
+            bindtap="onTapReason"
+          >
+            <view class="reason-left">
+              <view class="reason-dot" style="background: {{item.color}};"></view>
+              <text class="reason-name">{{item.reason}}</text>
+            </view>
+            <view class="reason-right">
+              <text class="reason-cnt">{{item.count}} 题</text>
+              <text class="reason-pct">{{item.percent}}%</text>
+              <text class="kp-arrow">›</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

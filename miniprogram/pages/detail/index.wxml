@@ -1,0 +1,183 @@
+<view class="page">
+  <view class="loading-box" wx:if="{{loading}}">加载中...</view>
+
+  <view class="card empty-card" wx:elif="{{!mistake}}">
+    <view class="empty-title">未找到该错题</view>
+    <view class="empty-sub">可能已被删除，请返回错题本刷新查看。</view>
+  </view>
+
+  <view wx:else>
+    <!-- 顶部元数据头部卡片 -->
+    <view class="card header-card">
+      <view class="meta-top">
+        <view class="meta-tags">
+          <text class="tag primary">{{subjectName}}</text>
+          <text class="tag neutral" wx:if="{{mistake.difficulty}}">{{mistake.difficulty}}</text>
+          <text class="tag mastered" wx:if="{{mistake.status === 'mastered'}}">已攻克</text>
+          <text class="tag warn" wx:else>待攻克</text>
+        </view>
+        <text class="review-badge">已练习 {{mistake.review_count || 0}} 次</text>
+      </view>
+
+      <view class="kp-title">{{mistake.knowledge_point || '综合知识点'}}</view>
+      <view class="reason-line" wx:if="{{mistake.error_reason}}">
+        <text class="reason-label">主要错因：</text>
+        <text class="reason-val">{{mistake.error_reason}}</text>
+      </view>
+
+      <!-- 快捷操作栏 -->
+      <view class="action-bar">
+        <view class="act-btn review" bindtap="onReviewPlus">练过 +1</view>
+        <view
+          class="act-btn {{mistake.status === 'mastered' ? 'revert' : 'master'}}"
+          bindtap="onToggleMastered"
+        >
+          {{mistake.status === 'mastered' ? '移回待攻克' : '标记为已攻克'}}
+        </view>
+        <view class="act-btn danger" bindtap="onDeleteMistake">删除</view>
+      </view>
+    </view>
+
+    <!-- 三段式 Tab -->
+    <view class="segmented">
+      <view
+        class="seg-item {{activeTab === 'origin' ? 'active' : ''}}"
+        data-tab="origin"
+        bindtap="onSwitchTab"
+      >原题与解析</view>
+      <view
+        class="seg-item {{activeTab === 'variant' ? 'active' : ''}}"
+        data-tab="variant"
+        bindtap="onSwitchTab"
+      >举一反三</view>
+      <view
+        class="seg-item {{activeTab === 'tutor' ? 'active' : ''}}"
+        data-tab="tutor"
+        bindtap="onSwitchTab"
+      >AI 讲题</view>
+    </view>
+
+    <!-- Tab 1: 原题与解析 -->
+    <view wx:if="{{activeTab === 'origin'}}">
+      <view class="card content-card">
+        <view class="block-title">原题内容</view>
+        <text class="block-text" user-select="true">{{mistake.question_md || '暂无原题内容'}}</text>
+      </view>
+
+      <view class="card content-card warn-card" wx:if="{{mistake.wrong_note}}">
+        <view class="block-title warn-title">当时错答记录</view>
+        <text class="block-text" user-select="true">{{mistake.wrong_note}}</text>
+      </view>
+
+      <view class="card content-card">
+        <view class="block-title">错因点拨与正确解析</view>
+        <text class="block-text" user-select="true">{{mistake.analysis_md || '暂无解析'}}</text>
+      </view>
+
+      <!-- 58mm 蓝牙热敏打印导出 -->
+      <view class="card print-card">
+        <view class="print-info">
+          <view class="print-title">58mm 热敏错题贴</view>
+          <view class="print-sub">导出适配 58mm 便携蓝牙打印机的清晰贴图，方便剪贴到纸质错题本</view>
+        </view>
+        <button
+          class="btn-sticker"
+          loading="{{exportingSticker}}"
+          disabled="{{exportingSticker}}"
+          bindtap="onExportSticker"
+        >
+          导出 58mm 贴图
+        </button>
+      </view>
+    </view>
+
+    <!-- Tab 2: 举一反三 -->
+    <view wx:elif="{{activeTab === 'variant'}}">
+      <view class="card content-card">
+        <view class="block-header">
+          <view class="block-title">同类巩固变式题</view>
+        </view>
+        <text class="block-text" user-select="true" wx:if="{{mistake.variant_question_md}}">{{mistake.variant_question_md}}</text>
+        <view class="empty-inline" wx:else>还没有生成变式题，点击下方按钮让 AI 出一道同知识点新题吧！</view>
+
+        <!-- 三个梯度出题按钮 -->
+        <view class="variant-btns">
+          <view
+            class="v-btn {{generatingVariant ? 'disabled' : ''}}"
+            data-mode="easy"
+            bindtap="onGenerateVariant"
+          >AI 出基础题</view>
+          <view
+            class="v-btn primary {{generatingVariant ? 'disabled' : ''}}"
+            data-mode="same"
+            bindtap="onGenerateVariant"
+          >AI 换一题</view>
+          <view
+            class="v-btn hard {{generatingVariant ? 'disabled' : ''}}"
+            data-mode="hard"
+            bindtap="onGenerateVariant"
+          >AI 出拔高题</view>
+        </view>
+
+        <view class="gen-hint" wx:if="{{generatingVariant}}">正在让 AI 命制{{variantModeLabel}}，请稍候...</view>
+      </view>
+
+      <!-- 可折叠参考答案 -->
+      <view class="card answer-card" wx:if="{{mistake.variant_answer_md}}">
+        <view class="answer-toggle" bindtap="onToggleVariantAnswer">
+          <text class="answer-toggle-title">参考答案与思路</text>
+          <text class="answer-toggle-act">{{showVariantAnswer ? '收起 ▲' : '展开查看 ▼'}}</text>
+        </view>
+        <view class="answer-body" wx:if="{{showVariantAnswer}}">
+          <text class="block-text" user-select="true">{{mistake.variant_answer_md}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Tab 3: AI 讲题 -->
+    <view wx:elif="{{activeTab === 'tutor'}}">
+      <view class="card tutor-card">
+        <view class="block-title">快捷提问</view>
+        <view class="chip-row">
+          <view
+            class="tutor-chip"
+            wx:for="{{tutorChips}}"
+            wx:key="mode"
+            data-mode="{{item.mode}}"
+            data-label="{{item.label}}"
+            bindtap="onAskChip"
+          >{{item.label}}</view>
+        </view>
+
+        <view class="chat-list" wx:if="{{tutorMessages.length > 0}}">
+          <view
+            class="chat-item {{item.role === 'user' ? 'user' : 'ai'}}"
+            wx:for="{{tutorMessages}}"
+            wx:key="index"
+          >
+            <view class="chat-role">{{item.role === 'user' ? '我的提问' : 'AI 老师'}}</view>
+            <text class="chat-text" user-select="true">{{item.text}}</text>
+          </view>
+        </view>
+        <view class="empty-inline" wx:else>点击上方快捷问题，或输入孩子听不懂的地方，AI 老师会用浅显易懂的方式分步讲解。</view>
+
+        <view class="gen-hint" wx:if="{{tutorLoading}}">AI 老师正在思考讲解...</view>
+
+        <view class="tutor-input-row">
+          <input
+            class="tutor-input"
+            placeholder="输入你的疑问，如：为什么这里要除以 2？"
+            value="{{tutorInput}}"
+            bindinput="onTutorInput"
+            confirm-type="send"
+            bindconfirm="onAskCustom"
+          />
+          <view class="send-btn {{tutorLoading ? 'disabled' : ''}}" bindtap="onAskCustom">提问</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 隐藏 2D Canvas，用于导出 58mm 热敏贴图 -->
+  <canvas type="2d" id="sticker-canvas" class="hidden-canvas"></canvas>
+</view>
