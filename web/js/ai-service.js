@@ -105,12 +105,17 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text',
       body.response_format = { type: 'json_object' };
     }
 
+    const cleanKey = String(apiKey || '').trim();
+    if (/[^\x00-\xff]/.test(cleanKey)) {
+      throw new Error('API Key 包含中文或全角特殊字符，请检查是否粘贴了多余文字或标点。');
+    }
+
     try {
       res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
+          Authorization: `Bearer ${cleanKey}`
         },
         body: JSON.stringify(body),
         signal: controller.signal
