@@ -329,7 +329,45 @@ class MistakeStore {
     }
   }
 
-  async pushToCloud({ force = false } = {}) {
+  // 多人同时修改时：拉取云端最新数据，按 _id 合并本地新增/修改后再推送，避免本地新录入的错题丢失
+  async _mergeAndPush() {
+    this._emitSyncStatus({ status: 'syncing', message: '检测到多端修改，正在合并...' });
+    try {
+      const res = await fetch(`${this._apiBase()}/api/state`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: this._apiHeaders()
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.data) {
+        this._emitSyncStatus({ status: 'conflict', message: '云端有新版本，请稍后重试同步' });
+        return { ok: false, conflict: true };
+      }
+      const remote = this._migrateIfNeeded(json.data);
+      const local = this.db;
+      const ts = (o) => Number(o?.updated_at || o?.created_at || 0) || 0;
+      for (const key of ['children', 'subjects', 'chapters', 'mistakes', 'ai_reports']) {
+        if (!Array.isArray(remote[key])) remote[key] = [];
+        if (!Array.isArray(local[key])) continue;
+        const byId = new Map(remote[key].map((x) => [x._id, x]));
+        for (const item of local[key]) {
+          if (!item || !item._id) continue;
+          const other = byId.get(item._id);
+          if (!other || ts(item) > ts(other)) byId.set(item._id, item);
+        }
+        remote[key] = [...byId.values()];
+      }
+      this.db = remote;
+      this._save({ skipCloudSync: true });
+      this.saveSyncConfig({ rev: json.rev || 1, updated_at: json.updated_at || Date.now() });
+      return await this.pushToCloud({ _retried: true });
+    } catch (err) {
+      this._emitSyncStatus({ status: 'error', message: err.message || '合并同步失败' });
+      return { ok: false, error: err.message };
+    }
+  }
+
+  async pushToCloud({ force = false, _retried = false } = {}) {
     this._emitSyncStatus({ status: 'syncing', message: '正在同步到云端...' });
     if (this.syncConfig.role !== 'user' && this.aiConfig) {
       this.db.ai_config = clone(this.aiConfig);
@@ -347,7 +385,8 @@ class MistakeStore {
       const json = await res.json().catch(() => ({}));
 
       if (res.status === 409) {
-        this._emitSyncStatus({ status: 'conflict', message: '云端有新版本，请拉取合并' });
+        if (!_retried) return await this._mergeAndPush();
+        this._emitSyncStatus({ status: 'conflict', message: '云端有新版本，请稍后重试同步' });
         return { ok: false, conflict: true, serverRev: json.currentRev };
       }
       if (res.status === 403) {
