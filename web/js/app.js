@@ -480,6 +480,8 @@ function setCaptureStage(stage) {
   document.getElementById('capture-stage-pick').hidden = stage !== 'pick';
   document.getElementById('capture-stage-crop').hidden = stage !== 'crop';
   document.getElementById('capture-stage-review').hidden = stage !== 'review';
+  const exitBtn = document.getElementById('btn-capture-exit');
+  if (exitBtn) exitBtn.hidden = stage === 'pick';
 
   const cancelDiagBtn = document.getElementById('btn-crop-cancel-diagram');
   const submitBtn = document.getElementById('btn-submit-crop');
