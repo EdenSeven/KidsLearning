@@ -646,12 +646,33 @@ async function submitCropForRecognition() {
   const manualSubjectId = state.captureSubjectId;
 
   const btn = document.getElementById('btn-submit-crop');
+  const statusBar = document.getElementById('capture-ai-status-bar');
+  const cfg = store.getAiConfig();
+  const activeModelName = cfg.mode === 'api' ? (cfg.activeModel || cfg.visionModel || '视觉模型') : (cfg.mode === 'server' ? '云端托管模型' : '演示识图引擎');
+  const startMs = Date.now();
+  const setStatus = (text) => {
+    if (!statusBar) return;
+    statusBar.hidden = false;
+    statusBar.className = 'ai-diag-status-bar is-running';
+    statusBar.replaceChildren();
+    const dot = document.createElement('span');
+    dot.className = 'pulse-dot';
+    statusBar.append(dot, document.createTextNode(text));
+  };
+
   state.isRecognizing = true;
   btn.disabled = true;
-  btn.textContent = 'AI 正在识别选区...';
+  btn.textContent = 'AI 解析中...';
+  setStatus('正在压缩裁剪选中区域...');
 
+  let timerId = null;
   try {
     const cropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 1080, quality: 0.86 });
+    setStatus(`正在调用 ${activeModelName} 识别题目与解析... 已耗时 0s`);
+    timerId = setInterval(() => {
+      const sec = Math.floor((Date.now() - startMs) / 1000);
+      setStatus(`正在调用 ${activeModelName} 识别题目与解析... 已耗时 ${sec}s`);
+    }, 1000);
     const result = await recognizeMistakeImage({
       imageDataUrl: cropped.dataUrl,
       demoSubjectHint: state.captureImage.demoSubject,
@@ -686,6 +707,11 @@ async function submitCropForRecognition() {
       }
     });
   } finally {
+    if (timerId) clearInterval(timerId);
+    if (statusBar) {
+      statusBar.hidden = true;
+      statusBar.replaceChildren();
+    }
     state.isRecognizing = false;
     btn.disabled = false;
     btn.textContent = '识别选中区域';
