@@ -3022,11 +3022,20 @@ function bindEvents() {
       submitBtn.textContent = '解锁进入';
     }
   });
-  document.getElementById('btn-sync-now')?.addEventListener('click', async () => {
+  const doManualSync = async () => {
     const res = await store.pullFromCloud();
     if (res?.ok) {
       renderCurrentPage();
     }
+  };
+  document.getElementById('btn-sync-now')?.addEventListener('click', doManualSync);
+  document.getElementById('btn-sync-mobile')?.addEventListener('click', doManualSync);
+  let lastAutoPull = Date.now();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !store.syncEnabled) return;
+    if (Date.now() - lastAutoPull < 20000) return;
+    lastAutoPull = Date.now();
+    await doManualSync();
   });
 
   document.getElementById('btn-lock-app')?.addEventListener('click', async () => {
@@ -3124,6 +3133,8 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
   if (syncNowBtn) {
     syncNowBtn.hidden = !authenticated || !authRequired;
   }
+  const syncMobileBtn = document.getElementById('btn-sync-mobile');
+  if (syncMobileBtn) syncMobileBtn.hidden = !authenticated || !authRequired;
   if (lockBtn) {
     lockBtn.hidden = !authenticated || !authRequired;
   }
