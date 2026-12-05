@@ -3022,6 +3022,13 @@ function bindEvents() {
       submitBtn.textContent = '解锁进入';
     }
   });
+  document.getElementById('btn-sync-now')?.addEventListener('click', async () => {
+    const res = await store.pullFromCloud();
+    if (res?.ok) {
+      renderCurrentPage();
+    }
+  });
+
   document.getElementById('btn-lock-app')?.addEventListener('click', async () => {
     await store.logoutSession();
     applyAuthUi({ authenticated: false, role: null, authRequired: true, aiConfigured: state.serverAiConfigured });
@@ -3102,6 +3109,7 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
   const lockScreen = document.getElementById('family-lock-screen');
   const appShell = document.querySelector('.app-shell');
   const rolePill = document.getElementById('nav-role-pill');
+  const syncNowBtn = document.getElementById('btn-sync-now');
   const lockBtn = document.getElementById('btn-lock-app');
 
   const locked = Boolean(authRequired && !authenticated);
@@ -3112,6 +3120,9 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
   if (rolePill) {
     rolePill.hidden = !authenticated || !authRequired;
     rolePill.textContent = role === 'user' ? '普通成员' : '管理员';
+  }
+  if (syncNowBtn) {
+    syncNowBtn.hidden = !authenticated || !authRequired;
   }
   if (lockBtn) {
     lockBtn.hidden = !authenticated || !authRequired;
