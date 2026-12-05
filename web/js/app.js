@@ -1633,9 +1633,6 @@ function openChildModal(child = null) {
   document.getElementById('child-form-name').value = child?.name || '';
   document.getElementById('child-form-grade').value = child?.current_grade || '四年级';
   document.getElementById('child-form-semester').value = child?.current_semester || '上册';
-  document.getElementById('child-form-tb-math').value = child?.textbooks?.['数学'] || '苏教版';
-  document.getElementById('child-form-tb-chinese').value = child?.textbooks?.['语文'] || '部编版';
-  document.getElementById('child-form-tb-english').value = child?.textbooks?.['英语'] || '译林版';
   document.getElementById('dialog-child').showModal();
 }
 
@@ -2770,12 +2767,7 @@ function bindEvents() {
       _id: document.getElementById('child-form-id').value || undefined,
       name: document.getElementById('child-form-name').value.trim(),
       current_grade: document.getElementById('child-form-grade').value,
-      current_semester: document.getElementById('child-form-semester').value,
-      textbooks: {
-        '数学': document.getElementById('child-form-tb-math').value.trim(),
-        '语文': document.getElementById('child-form-tb-chinese').value.trim(),
-        '英语': document.getElementById('child-form-tb-english').value.trim()
-      }
+      current_semester: document.getElementById('child-form-semester').value
     });
     state.currentChildId = saved._id;
     renderCurrentPage();
