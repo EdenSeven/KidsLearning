@@ -33,12 +33,12 @@
   <meta name="theme-color" content="#F5F5F7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>知错智学 · AI 学情诊断与错题闭�?/title>
+  <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/app.css?v=43">
 </head>
 <body>
-  <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示�?-->
+  <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
   <div class="family-lock-screen" id="family-lock-screen" hidden>
     <div class="family-lock-card">
       <div class="family-lock-brand">
@@ -46,16 +46,16 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         </span>
         <div>
-          <h1>家庭错题�?/h1>
-          <p>请输入家庭口令解锁云端学习空�?/p>
+          <h1>家庭错题本</h1>
+          <p>请输入家庭口令解锁云端学习空间</p>
         </div>
       </div>
       <form id="form-family-unlock" class="family-lock-form">
-        <input type="password" id="input-lock-token" class="text-input" placeholder="输入普通口令或家长管理员口�? autocomplete="current-password" required>
+        <input type="password" id="input-lock-token" class="text-input" placeholder="输入普通口令或家长管理员口令" autocomplete="current-password" required>
         <p class="family-lock-error" id="lock-error-msg" hidden></p>
         <button type="submit" class="btn btn-primary" id="btn-unlock-family">解锁进入</button>
       </form>
-      <p class="family-lock-hint">普通口令可做题、重做与�?AI；管理员口令可增删错题与配置模型�?/p>
+      <p class="family-lock-hint">普通口令可做题、重做与问 AI；管理员口令可增删错题与配置模型。</p>
     </div>
   </div>
 
@@ -66,7 +66,7 @@
         <span class="brand-icon-sm" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         </span>
-        <strong id="mobile-page-title">错题�?/strong>
+        <strong id="mobile-page-title">错题本</strong>
       </div>
       <div class="mobile-topbar-right">
         <button type="button" class="icon-close-btn theme-toggle-btn" id="btn-theme-mobile" aria-label="切换浅色/深色主题" title="切换浅色/深色主题">
@@ -79,8 +79,8 @@
       </div>
     </header>
 
-    <!-- 左侧侧边栏（桌面/平板�? 底部精简栏（手机�?-->
-    <aside class="app-nav" aria-label="主导�?>
+    <!-- 左侧侧边栏（桌面/平板）+ 底部精简栏（手机） -->
+    <aside class="app-nav" aria-label="主导航">
       <div class="nav-top-block">
         <div class="nav-brand">
           <span class="brand-mark" aria-hidden="true">
@@ -100,13 +100,13 @@
             <span class="nav-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             </span>
-            <span class="nav-label">拍错�?/span>
+            <span class="nav-label">拍错题</span>
           </button>
           <button type="button" class="nav-btn is-active" data-page="mistakes" aria-current="page">
             <span class="nav-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h8"/></svg>
             </span>
-            <span class="nav-label">错题�?/span>
+            <span class="nav-label">错题本</span>
             <span class="nav-badge" id="nav-badge-pending">0</span>
           </button>
           <button type="button" class="nav-btn" data-page="analytics" aria-current="false">
@@ -130,7 +130,7 @@
         </div>
 
         <div class="nav-group nav-group-secondary">
-          <div class="nav-group-title">家庭与配�?/div>
+          <div class="nav-group-title">家庭与配置</div>
           <button type="button" class="nav-btn" data-page="children" aria-current="false">
             <span class="nav-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -141,7 +141,7 @@
             <span class="nav-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
             </span>
-            <span class="nav-label">大模型配�?/span>
+            <span class="nav-label">大模型配置</span>
           </button>
           <button type="button" class="nav-btn" data-page="settings" aria-current="false">
             <span class="nav-icon" aria-hidden="true">
@@ -155,10 +155,10 @@
       <div class="nav-theme-footer">
         <div class="nav-sync-box" id="nav-sync-box">
           <span class="sync-dot" id="nav-sync-dot" aria-hidden="true"></span>
-          <span class="sync-text" id="nav-sync-text">仅本地存�?/span>
-          <span class="role-pill" id="nav-role-pill" hidden>管理�?/span>
-          <button type="button" class="btn btn-ghost btn-xs" id="btn-sync-now" hidden title="从云端同步最新数�?>同步</button>
-          <button type="button" class="btn btn-ghost btn-xs" id="btn-lock-app" hidden title="锁定退�?>锁定</button>
+          <span class="sync-text" id="nav-sync-text">仅本地存储</span>
+          <span class="role-pill" id="nav-role-pill" hidden>管理员</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-sync-now" hidden title="从云端同步最新数据">同步</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-lock-app" hidden title="锁定退出">锁定</button>
         </div>
         <button type="button" class="nav-btn theme-toggle-btn" id="btn-theme-desktop" aria-label="切换浅色或深色科技主题">
           <span class="nav-icon" aria-hidden="true">
@@ -169,15 +169,15 @@
         </button>
       </div>
 
-      <!-- 手机端底�?5 格导�?-->
+      <!-- 手机端底部 5 格导航 -->
       <div class="mobile-bottom-links" role="tablist" aria-label="移动导航">
         <button type="button" class="m-nav-btn" data-page="capture">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-          <span>拍错�?/span>
+          <span>拍错题</span>
         </button>
         <button type="button" class="m-nav-btn is-active" data-page="mistakes">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-          <span>错题�?/span>
+          <span>错题本</span>
         </button>
         <button type="button" class="m-nav-btn" data-page="analytics">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -196,17 +196,17 @@
 
     <!-- 主内容工作区 -->
     <main class="app-main">
-      <!-- ==================== 页面 1: 错题�?==================== -->
+      <!-- ==================== 页面 1: 错题本 ==================== -->
       <section id="page-mistakes" class="page-view is-active" aria-labelledby="mistakes-heading">
         <header class="page-header">
           <div>
-            <h1 id="mistakes-heading">错题�?/h1>
+            <h1 id="mistakes-heading">错题本</h1>
           </div>
           <div class="page-header-actions">
             <button type="button" class="btn btn-secondary" id="btn-mistakes-paper-mode">批量 / 组卷</button>
             <button type="button" class="btn btn-primary" id="btn-goto-capture">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-              拍一道错�?
+              拍一道错题
             </button>
           </div>
         </header>
@@ -214,19 +214,19 @@
         <div class="filter-bar-minimal">
           <div class="underline-tabs" id="mistakes-status-tabs">
             <button type="button" class="u-tab is-active" data-status="pending">
-              待攻�?<span class="u-count" id="count-pending">0</span>
+              待攻克 <span class="u-count" id="count-pending">0</span>
             </button>
             <button type="button" class="u-tab" data-status="mastered">
-              已攻�?<span class="u-count" id="count-mastered">0</span>
+              已攻克 <span class="u-count" id="count-mastered">0</span>
             </button>
           </div>
 
           <div class="filter-controls-minimal">
-            <select id="mistakes-subject-select" class="select-minimal" aria-label="科目筛�?></select>
-            <select id="mistakes-kp-select" class="select-minimal select-wide" aria-label="知识点筛�?>
-              <option value="">全部知识�?/option>
+            <select id="mistakes-subject-select" class="select-minimal" aria-label="科目筛选"></select>
+            <select id="mistakes-kp-select" class="select-minimal select-wide" aria-label="知识点筛选">
+              <option value="">全部知识点</option>
             </select>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-mistakes-more-filter" aria-expanded="false">更多筛�?/button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-mistakes-more-filter" aria-expanded="false">更多筛选</button>
           </div>
         </div>
 
@@ -235,25 +235,25 @@
             <option value="current">当前学期</option>
             <option value="all">全部学期</option>
           </select>
-          <select id="mistakes-reason-select" class="select-minimal" aria-label="错因筛�?>
+          <select id="mistakes-reason-select" class="select-minimal" aria-label="错因筛选">
             <option value="">全部错因</option>
           </select>
         </div>
 
         <div id="mistakes-paper-bar" class="mistakes-paper-bar" hidden>
           <div class="mistakes-paper-left">
-            <span class="paper-bar-count">已�?<strong id="mistakes-paper-count">0</strong> �?/span>
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-select-all">全选当�?/button>
+            <span class="paper-bar-count">已选 <strong id="mistakes-paper-count">0</strong> 题</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-select-all">全选当前</button>
             <select id="paper-draw-count" class="select-minimal" aria-label="随机抽题数量">
-              <option value="5">5 �?/option>
-              <option value="8" selected>8 �?/option>
-              <option value="10">10 �?/option>
+              <option value="5">5 题</option>
+              <option value="8" selected>8 题</option>
+              <option value="10">10 题</option>
             </select>
             <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-random-draw">随机抽题</button>
             <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-clear">清空</button>
           </div>
           <div class="mistakes-paper-right">
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-exit">退�?/button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-paper-exit">退出</button>
             <button type="button" class="btn btn-danger-outline btn-sm" id="btn-mistakes-batch-delete">
               批量删除 (<span id="mistakes-batch-del-count">0</span>)
             </button>
@@ -268,25 +268,25 @@
         <div id="mistake-cards-grid" class="mistake-cards-grid"></div>
       </section>
 
-      <!-- ==================== 页面 2: 拍错题（选图 -> 框选区�?-> 核对修改入库�?==================== -->
+      <!-- ==================== 页面 2: 拍错题（选图 -> 框选区域 -> 核对修改入库） ==================== -->
       <section id="page-capture" class="page-view" aria-labelledby="capture-heading" hidden>
         <div class="capture-minimal-wrap">
           <header class="page-header">
             <div>
-              <h1 id="capture-heading">拍错�?/h1>
+              <h1 id="capture-heading">拍错题</h1>
             </div>
             <div class="page-header-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-capture-exit" hidden>退出录�?/button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-capture-exit" hidden>退出录入</button>
             </div>
           </header>
 
-          <!-- �?1: 选图 / 拍图 -->
+          <!-- 态 1: 选图 / 拍图 -->
           <div class="card card-hero capture-dropzone" id="capture-stage-pick">
             <div class="capture-drop-head">
               <div class="capture-drop-icon" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
               </div>
-              <p class="capture-drop-title">拍照、选图或直接拖入试卷截�?/p>
+              <p class="capture-drop-title">拍照、选图或直接拖入试卷截图</p>
               <p class="capture-drop-sub">选图后可手动框选识别区域，避免整页干扰</p>
             </div>
 
@@ -304,19 +304,19 @@
             <div class="capture-model-bar">
               <span class="capture-model-label">识图模型</span>
               <select id="capture-model-select" class="select-minimal select-wide" aria-label="切换识图模型"></select>
-              <button type="button" class="ai-status-pill ai-pill-btn" id="btn-goto-ai-config" title="管理多个大模型配�?>
+              <button type="button" class="ai-status-pill ai-pill-btn" id="btn-goto-ai-config" title="管理多个大模型配置">
                 <span id="capture-ai-pill">配置模型</span>
               </button>
             </div>
 
             <div class="capture-demo-link-row">
               <button type="button" class="btn btn-ghost btn-xs" id="btn-demo-photo">
-                没有试卷？点此用随机示例卷体验框选与识别 �?
+                没有试卷？点此用随机示例卷体验框选与识别 →
               </button>
             </div>
           </div>
 
-          <!-- �?2: 框选识别区�?-->
+          <!-- 态 2: 框选识别区域 -->
           <div class="card capture-crop-card" id="capture-stage-crop" hidden>
             <div class="crop-toolbar">
               <div>
@@ -324,15 +324,15 @@
                 <span class="compress-badge" id="crop-region-info" style="margin-left: 8px;"></span>
               </div>
               <div class="preview-tools">
-                <button type="button" class="btn btn-ghost btn-xs" id="btn-crop-all">全选整�?/button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-crop-all">全选整图</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btn-rotate-img">旋转 90°</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-img">重�?/button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-img">重选</button>
               </div>
             </div>
 
             <div class="crop-stage-wrap">
               <div class="crop-img-wrap" id="crop-img-wrap">
-                <img id="crop-source-img" alt="框选错题区�?>
+                <img id="crop-source-img" alt="框选错题区域">
                 <div class="crop-overlay" id="crop-overlay">
                   <div class="crop-box" id="crop-box">
                     <span class="crop-handle is-nw" data-handle="nw" aria-hidden="true"></span>
@@ -343,7 +343,7 @@
                 </div>
               </div>
             </div>
-            <p class="card-sub" style="margin-top: 8px; text-align: center;">拖动蓝色选框或拖拽四角调整范围；也可在空白处直接拉出新选框�?/p>
+            <p class="card-sub" style="margin-top: 8px; text-align: center;">拖动蓝色选框或拖拽四角调整范围；也可在空白处直接拉出新选框。</p>
 
             <div class="crop-bottom-row">
               <select id="capture-subject-select" class="select-input" style="max-width: 170px;" aria-label="科目识别方式">
@@ -356,21 +356,21 @@
             <div id="capture-ai-status-bar" class="ai-diag-status-bar" style="margin-top: 12px;" hidden></div>
           </div>
 
-          <!-- �?3: AI 识别结果核对与即时修�?-->
+          <!-- 态 3: AI 识别结果核对与即时修改 -->
           <div class="card capture-review-card" id="capture-stage-review" hidden>
             <div class="card-head">
               <div>
-                <h2 id="review-stage-title">核对与修改识别内�?/h2>
-                <p class="card-sub" id="review-stage-sub">AI 已识别完成，确认或修改后即可存入错题本�?/p>
+                <h2 id="review-stage-title">核对与修改识别内容</h2>
+                <p class="card-sub" id="review-stage-sub">AI 已识别完成，确认或修改后即可存入错题本。</p>
               </div>
-              <button type="button" class="btn btn-ghost btn-xs" id="btn-review-back-crop">�?重新框�?/button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-review-back-crop">← 重新框选</button>
             </div>
 
             <div class="review-thumb-row" id="review-thumb-row">
               <img id="review-crop-thumb" alt="已裁剪识别区域缩略图">
               <div class="review-thumb-meta">
                 <span class="compress-badge" id="review-crop-size"></span>
-                <span class="card-sub">入库后自动销毁原图；若题目含几何/函数图，可点右侧补裁配图嵌入题干�?/span>
+                <span class="card-sub">入库后自动销毁原图；若题目含几何/函数图，可点右侧补裁配图嵌入题干。</span>
               </div>
               <button type="button" class="btn btn-secondary btn-xs" id="btn-recrop-diagram">补裁原卷配图</button>
             </div>
@@ -382,7 +382,7 @@
                   <select id="review-subject-select" class="select-input"></select>
                 </label>
                 <label class="form-field">
-                  <span>具体知识点（可修�?自填�?/span>
+                  <span>具体知识点（可修改/自填）</span>
                   <input type="text" id="review-kp-input" class="text-input" list="review-kp-datalist" required>
                   <datalist id="review-kp-datalist"></datalist>
                 </label>
@@ -407,7 +407,7 @@
                   <select id="review-reason-select" class="select-input"></select>
                 </label>
                 <label class="form-field">
-                  <span>一句话错因概括（选填�?/span>
+                  <span>一句话错因概括（选填）</span>
                   <input type="text" id="review-wrong-note" class="text-input">
                 </label>
               </div>
@@ -416,7 +416,7 @@
             <div class="review-actions-footer">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-review-discard">放弃</button>
               <div class="review-actions-right">
-                <button type="button" class="btn btn-secondary" id="btn-review-save-next">入库并框选本页下一�?/button>
+                <button type="button" class="btn btn-secondary" id="btn-review-save-next">入库并框选本页下一题</button>
                 <button type="button" class="btn btn-primary" id="btn-review-save">确认入库</button>
               </div>
             </div>
@@ -442,7 +442,7 @@
           </div>
         </header>
 
-        <!-- AI 深度学情诊断工作�?-->
+        <!-- AI 深度学情诊断工作台 -->
         <section class="card card-hero ai-diagnosis-card" aria-labelledby="ai-diag-title">
           <div class="card-head">
             <div>
@@ -451,7 +451,7 @@
                 <select id="analytics-model-select" class="select-minimal select-wide" aria-label="切换诊断模型"></select>
                 <span class="brand-ai-tag" id="ai-diag-model-tag" hidden>AI 引擎就绪</span>
               </div>
-              <p class="card-sub" id="ai-diag-meta">选择学科后点击右侧按钮，生成薄弱点分析与调整方案�?/p>
+              <p class="card-sub" id="ai-diag-meta">选择学科后点击右侧按钮，生成薄弱点分析与调整方案。</p>
             </div>
             <div class="page-header-actions">
               <button type="button" class="btn btn-secondary" id="btn-print-diagnosis" hidden>
@@ -489,7 +489,7 @@
 
         <section id="reports-footprint-card" class="card progress-footprint-card" aria-labelledby="footprint-title">
           <div class="card-head">
-            <h2 id="footprint-title">每日进步与攻克足�?/h2>
+            <h2 id="footprint-title">每日进步与攻克足迹</h2>
             <span id="footprint-streak-pill" class="footprint-streak-pill"></span>
           </div>
           <div id="reports-footprint-body" class="footprint-body"></div>
@@ -498,7 +498,7 @@
         <div class="reports-bento-grid">
           <section class="card" aria-labelledby="weak-rank-title">
             <div class="card-head">
-              <h2 id="weak-rank-title">薄弱知识点排�?/h2>
+              <h2 id="weak-rank-title">薄弱知识点排行</h2>
             </div>
             <div id="weak-kp-list" class="weak-units-list"></div>
           </section>
@@ -506,7 +506,7 @@
           <div class="reports-side-stack">
             <section class="card" aria-labelledby="reports-subject-title">
               <div class="card-head">
-                <h2 id="reports-subject-title">各学科掌握情�?/h2>
+                <h2 id="reports-subject-title">各学科掌握情况</h2>
               </div>
               <div id="reports-subject-bars" class="reports-subject-bars"></div>
             </section>
@@ -538,7 +538,7 @@
         <div class="filter-bar-minimal">
           <div class="underline-tabs" id="practice-subject-tabs"></div>
           <div class="filter-controls-minimal">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-practice-select-all">全�?/button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-practice-select-all">全选</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-practice-clear-sel">清空</button>
           </div>
         </div>
@@ -550,7 +550,7 @@
       <section id="page-children" class="page-view" aria-labelledby="children-heading" hidden>
         <div class="mobile-manage-subnav">
           <button type="button" class="seg-btn is-active" data-page="children">孩子管理</button>
-          <button type="button" class="seg-btn" data-page="ai-config">大模型配�?/button>
+          <button type="button" class="seg-btn" data-page="ai-config">大模型配置</button>
           <button type="button" class="seg-btn" data-page="settings">系统设置</button>
         </div>
 
@@ -569,17 +569,17 @@
         <div id="manage-children-list" class="children-manage-grid"></div>
       </section>
 
-      <!-- ==================== 页面 6: 大模型配�?==================== -->
+      <!-- ==================== 页面 6: 大模型配置 ==================== -->
       <section id="page-ai-config" class="page-view" aria-labelledby="ai-config-heading" hidden>
         <div class="mobile-manage-subnav">
           <button type="button" class="seg-btn" data-page="children">孩子管理</button>
-          <button type="button" class="seg-btn is-active" data-page="ai-config">大模型配�?/button>
+          <button type="button" class="seg-btn is-active" data-page="ai-config">大模型配置</button>
           <button type="button" class="seg-btn" data-page="settings">系统设置</button>
         </div>
 
         <header class="page-header">
           <div>
-            <h1 id="ai-config-heading">大模型配�?/h1>
+            <h1 id="ai-config-heading">大模型配置</h1>
           </div>
         </header>
 
@@ -587,15 +587,15 @@
           <div class="card-head">
             <div>
               <h2>运行模式与已配置模型</h2>
-              <p class="card-sub">支持同时保存多个兼容 OpenAI 协议的模型配置（如小�?MiMo、通义千问、DeepSeek），管理员端会自动同步到私有 OSS 云端�?/p>
+              <p class="card-sub">支持同时保存多个兼容 OpenAI 协议的模型配置（如小米 MiMo、通义千问、DeepSeek），管理员端会自动同步到私有 OSS 云端。</p>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btn-add-ai-profile">+ 新增模型</button>
           </div>
 
           <div class="ai-mode-switch" id="ai-mode-switch">
-            <button type="button" class="subj-card-btn is-active" data-ai-mode="demo">本地演示模式（免 Key 体验�?/button>
-            <button type="button" class="subj-card-btn" data-ai-mode="server">云端托管代理模式（免�?Key�?/button>
-            <button type="button" class="subj-card-btn" data-ai-mode="api">直连大模�?API 模式</button>
+            <button type="button" class="subj-card-btn is-active" data-ai-mode="demo">本地演示模式（免 Key 体验）</button>
+            <button type="button" class="subj-card-btn" data-ai-mode="server">云端托管代理模式（免填 Key）</button>
+            <button type="button" class="subj-card-btn" data-ai-mode="api">直连大模型 API 模式</button>
           </div>
 
           <div id="ai-profiles-list" class="ai-profiles-list"></div>
@@ -606,7 +606,7 @@
       <section id="page-settings" class="page-view" aria-labelledby="settings-heading" hidden>
         <div class="mobile-manage-subnav">
           <button type="button" class="seg-btn" data-page="children">孩子管理</button>
-          <button type="button" class="seg-btn" data-page="ai-config">大模型配�?/button>
+          <button type="button" class="seg-btn" data-page="ai-config">大模型配置</button>
           <button type="button" class="seg-btn is-active" data-page="settings">系统设置</button>
         </div>
 
@@ -619,67 +619,67 @@
         <div class="filter-bar-minimal" style="margin-bottom: 18px;">
           <div class="underline-tabs" id="settings-subtabs" role="tablist">
             <button type="button" class="u-tab is-active" data-subtab="kp" role="tab" aria-selected="true">学科与知识点</button>
-            <button type="button" class="u-tab" data-subtab="backup" role="tab" aria-selected="false">数据备份与同�?/button>
+            <button type="button" class="u-tab" data-subtab="backup" role="tab" aria-selected="false">数据备份与同步</button>
           </div>
         </div>
 
-        <!-- 子页�?1: 学科、知识点与错因管�?-->
+        <!-- 子页签 1: 学科、知识点与错因管理 -->
         <section id="subtab-kp" class="card settings-panel">
           <div class="card-head">
             <div>
-              <h2>学科、知识点与错因管�?/h2>
-              <p class="card-sub">支持自由新增、重命名或删除学科，并为每个学科维护知识点词库与错因标签�?/p>
+              <h2>学科、知识点与错因管理</h2>
+              <p class="card-sub">支持自由新增、重命名或删除学科，并为每个学科维护知识点词库与错因标签。</p>
             </div>
           </div>
 
           <div class="subject-manage-bar">
             <div class="pill-group" id="manage-subject-tabs"></div>
             <div class="subject-manage-actions">
-              <button type="button" class="btn btn-ghost btn-xs" id="btn-rename-subject">重命名当前学�?/button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-rename-subject">重命名当前学科</button>
               <button type="button" class="btn btn-danger-outline btn-xs" id="btn-delete-subject">删除学科</button>
             </div>
           </div>
 
           <form id="form-add-subject" class="inline-add-form" style="margin-bottom: 20px;">
-            <input type="text" id="input-new-subject" class="text-input" placeholder="新增学科，如：物理、化学、道法、历�? required>
+            <input type="text" id="input-new-subject" class="text-input" placeholder="新增学科，如：物理、化学、道法、历史" required>
             <button type="submit" class="btn btn-secondary">新增学科</button>
           </form>
 
-          <h3 class="dict-subtitle">具体知识点词�?/h3>
+          <h3 class="dict-subtitle">具体知识点词库</h3>
           <div id="manage-kp-list" class="reasons-tag-editor"></div>
           <form id="form-add-kp" class="inline-add-form" style="margin-bottom: 20px;">
-            <input type="text" id="input-new-kp" class="text-input" placeholder="输入具体知识点，如：倍数关系、勾股定理、鸡兔同�? required>
-            <button type="submit" class="btn btn-secondary">添加知识�?/button>
+            <input type="text" id="input-new-kp" class="text-input" placeholder="输入具体知识点，如：倍数关系、勾股定理、鸡兔同笼" required>
+            <button type="submit" class="btn btn-secondary">添加知识点</button>
           </form>
 
           <h3 class="dict-subtitle">失分错因标签</h3>
           <div id="manage-reasons-list" class="reasons-tag-editor"></div>
           <form id="form-add-reason" class="inline-add-form">
-            <input type="text" id="input-new-reason" class="text-input" placeholder="输入错因标签，如：计算进位漏�? required>
+            <input type="text" id="input-new-reason" class="text-input" placeholder="输入错因标签，如：计算进位漏加" required>
             <button type="submit" class="btn btn-secondary">添加错因</button>
           </form>
         </section>
 
-        <!-- 子页�?3: 备份与同�?-->
+        <!-- 子页签 3: 备份与同步 -->
         <section id="subtab-backup" class="card settings-panel" hidden>
           <div class="card-head">
             <div>
-              <h2>数据备份与云端同�?/h2>
-              <p class="card-sub" id="settings-sync-status">当前数据保存在本机浏览器；部署到阿里�?FC + OSS 后自动多端同步�?/p>
+              <h2>数据备份与云端同步</h2>
+              <p class="card-sub" id="settings-sync-status">当前数据保存在本机浏览器；部署到阿里云 FC + OSS 后自动多端同步。</p>
             </div>
           </div>
           <div class="sync-config-grid">
             <label class="form-field">
-              <span>阿里�?FC 接口地址（同源部署可留空�?/span>
+              <span>阿里云 FC 接口地址（同源部署可留空）</span>
               <input type="url" id="input-fc-url" class="text-input" placeholder="同源部署留空，或填写 https://xxx.cn-hangzhou.fcapp.run">
             </label>
             <label class="form-field">
-              <span>家庭访问口令（仅连接外部 FC 地址时需填写�?/span>
-              <input type="password" id="input-sync-token" class="text-input" placeholder="普通口令或管理员口�?>
+              <span>家庭访问口令（仅连接外部 FC 地址时需填写）</span>
+              <input type="password" id="input-sync-token" class="text-input" placeholder="普通口令或管理员口令">
             </label>
           </div>
           <div class="backup-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync">保存并连接同�?/button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync">保存并连接同步</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-pull">立即拉取云端</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-push">推送到云端</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">导出 JSON 备份</button>
@@ -713,7 +713,7 @@
 
           <div class="card detail-page-card">
             <div class="underline-tabs detail-tabs-bar" id="detail-tabs-bar" role="tablist">
-              <button type="button" class="u-tab is-active" data-detail-tab="analysis" role="tab" aria-selected="true">原题与解�?/button>
+              <button type="button" class="u-tab is-active" data-detail-tab="analysis" role="tab" aria-selected="true">原题与解析</button>
               <button type="button" class="u-tab" data-detail-tab="variant" role="tab" aria-selected="false">举一反三</button>
               <button type="button" class="u-tab" data-detail-tab="ai" role="tab" aria-selected="false">AI 辅导</button>
             </div>
@@ -728,7 +728,7 @@
 
             <section id="scratchpad-section" class="detail-block block-scratchpad" hidden aria-labelledby="sec-scratch-heading">
               <div class="scratch-toolbar">
-                <h2 id="sec-scratch-heading">草稿演算�?/h2>
+                <h2 id="sec-scratch-heading">草稿演算板</h2>
                 <div class="scratch-controls">
                   <button type="button" class="btn btn-ghost btn-xs is-active" data-pen="pen">主笔</button>
                   <button type="button" class="btn btn-ghost btn-xs" data-pen="red">红笔</button>
@@ -744,7 +744,7 @@
             <div id="detail-nonfocus-sections">
               <div id="detail-panel-analysis">
                 <details id="details-analysis" class="detail-accordion" open>
-                  <summary class="accordion-summary">错因点拨与正确解�?/summary>
+                  <summary class="accordion-summary">错因点拨与正确解答</summary>
                   <div class="accordion-body">
                     <div id="detail-wrong-note" class="wrong-note-banner"></div>
                     <div id="detail-analysis-md" class="md-content"></div>
@@ -755,10 +755,10 @@
               <div id="detail-panel-variant" hidden>
                 <section class="detail-block block-variant" aria-labelledby="sec-variant-heading">
                   <div class="block-label-row">
-                    <h2 id="sec-variant-heading">同类变式�?/h2>
+                    <h2 id="sec-variant-heading">同类变式题</h2>
                     <div class="variant-gen-actions">
-                      <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="基础巩固">AI 出基础�?/button>
-                      <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="同级变式">AI 换一�?/button>
+                      <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="基础巩固">AI 出基础题</button>
+                      <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="同级变式">AI 换一题</button>
                       <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="拔高拓展">AI 出拔高题</button>
                     </div>
                   </div>
@@ -774,18 +774,18 @@
               </div>
 
               <div id="detail-panel-ai" hidden>
-                <!-- 单题 AI 辅助�?-->
+                <!-- 单题 AI 辅助区 -->
                 <section class="detail-block detail-ai-helper" aria-labelledby="sec-ai-helper-heading">
                   <div class="block-label-row">
                     <h2 id="sec-ai-helper-heading">AI 辅导助手</h2>
                     <div class="variant-gen-actions">
                       <button type="button" class="btn btn-secondary btn-xs" id="btn-ai-parent-script">生成家长讲题话术</button>
-                      <button type="button" class="btn btn-secondary btn-xs" id="btn-ai-simple-explain">生活比喻讲一�?/button>
+                      <button type="button" class="btn btn-secondary btn-xs" id="btn-ai-simple-explain">生活比喻讲一遍</button>
                     </div>
                   </div>
                   <form id="form-ai-ask" class="inline-add-form" style="margin-top: 8px;">
-                    <input type="text" id="input-ai-ask" class="text-input" placeholder="追问 AI，如：孩子不理解为什么要�?1 份，怎么引导�? required>
-                    <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-ask-submit">�?AI</button>
+                    <input type="text" id="input-ai-ask" class="text-input" placeholder="追问 AI，如：孩子不理解为什么要加 1 份，怎么引导？" required>
+                    <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-ask-submit">问 AI</button>
                   </form>
                   <div id="detail-ai-reply-box" class="ai-reply-box" hidden>
                     <div id="detail-ai-reply-md" class="md-content"></div>
@@ -796,7 +796,7 @@
 
             <footer class="detail-page-footer">
               <div class="footer-left-actions">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-mistake">编辑分类与内�?/button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-mistake">编辑分类与内容</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-add-review">练过 +1</button>
                 <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-mistake">删除</button>
               </div>
@@ -808,11 +808,11 @@
     </main>
   </div>
 
-  <!-- ==================== 弹窗 2: 编辑错题分类与内�?==================== -->
+  <!-- ==================== 弹窗 2: 编辑错题分类与内容 ==================== -->
   <dialog id="dialog-edit-mistake" class="modal-dialog modal-md" aria-labelledby="edit-mistake-title">
     <form method="dialog" id="form-edit-mistake" class="dialog-shell">
       <header class="dialog-header">
-        <h1 id="edit-mistake-title" class="dialog-title">编辑错题分类与内�?/h1>
+        <h1 id="edit-mistake-title" class="dialog-title">编辑错题分类与内容</h1>
         <button type="button" class="icon-close-btn" data-close-dialog="dialog-edit-mistake" aria-label="关闭编辑">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -820,18 +820,18 @@
       <div class="dialog-body edit-form-body">
         <div class="edit-row-3">
           <label class="form-field">
-            <span>所属孩�?/span>
+            <span>所属孩子</span>
             <select id="edit-child-select" class="select-input"></select>
           </label>
           <label class="form-field">
             <span>年级</span>
             <select id="edit-grade-select" class="select-input">
               <option value="一年级">一年级</option>
-              <option value="二年�?>二年�?/option>
-              <option value="三年�?>三年�?/option>
-              <option value="四年�?>四年�?/option>
-              <option value="五年�?>五年�?/option>
-              <option value="六年�?>六年�?/option>
+              <option value="二年级">二年级</option>
+              <option value="三年级">三年级</option>
+              <option value="四年级">四年级</option>
+              <option value="五年级">五年级</option>
+              <option value="六年级">六年级</option>
             </select>
           </label>
           <label class="form-field">
@@ -848,7 +848,7 @@
             <select id="edit-subject-select" class="select-input"></select>
           </label>
           <label class="form-field">
-            <span>具体知识点（可选或自填�?/span>
+            <span>具体知识点（可选或自填）</span>
             <input type="text" id="edit-kp-input" class="text-input" list="edit-kp-datalist" required>
             <datalist id="edit-kp-datalist"></datalist>
           </label>
@@ -871,7 +871,7 @@
             <select id="edit-reason-select" class="select-input"></select>
           </label>
           <label class="form-field">
-            <span>一句话错因概括（选填�?/span>
+            <span>一句话错因概括（选填）</span>
             <input type="text" id="edit-wrong-note" class="text-input">
           </label>
         </div>
@@ -903,11 +903,11 @@
             <span>当前年级</span>
             <select id="child-form-grade" class="select-input">
               <option value="一年级">一年级</option>
-              <option value="二年�?>二年�?/option>
-              <option value="三年�?>三年�?/option>
-              <option value="四年�?>四年�?/option>
-              <option value="五年�?>五年�?/option>
-              <option value="六年�?>六年�?/option>
+              <option value="二年级">二年级</option>
+              <option value="三年级">三年级</option>
+              <option value="四年级">四年级</option>
+              <option value="五年级">五年级</option>
+              <option value="六年级">六年级</option>
             </select>
           </label>
           <label class="form-field">
@@ -926,20 +926,20 @@
     </form>
   </dialog>
 
-  <!-- ==================== 弹窗 4: A4 错题卷打印预�?==================== -->
+  <!-- ==================== 弹窗 4: A4 错题卷打印预览 ==================== -->
   <dialog id="dialog-print" class="modal-dialog modal-detail" closedby="any" aria-labelledby="print-dialog-title">
     <div class="dialog-shell">
       <header class="dialog-header">
-        <h1 id="print-dialog-title" class="dialog-title">A4 错题巩固卷预�?/h1>
+        <h1 id="print-dialog-title" class="dialog-title">A4 错题巩固卷预览</h1>
         <button type="button" class="icon-close-btn" data-close-dialog="dialog-print" aria-label="关闭预览">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </header>
       <div class="print-options-bar">
-        <input type="text" id="input-print-title" class="text-input print-title-input" placeholder="自定义标题（选填�?>
+        <input type="text" id="input-print-title" class="text-input print-title-input" placeholder="自定义标题（选填）">
         <div class="print-paper-only-opts" id="print-paper-only-opts">
           <label class="check-option"><input type="checkbox" id="opt-print-space" checked> 每题预留作答空白</label>
-          <label class="check-option"><input type="checkbox" id="opt-print-variants" checked> 附带同类变式�?/label>
+          <label class="check-option"><input type="checkbox" id="opt-print-variants" checked> 附带同类变式题</label>
           <label class="check-option"><input type="checkbox" id="opt-print-answers" checked> 卷末附参考答案页</label>
         </div>
       </div>
@@ -953,7 +953,7 @@
     </div>
   </dialog>
 
-  <!-- ==================== 弹窗 6: 通用确认�?==================== -->
+  <!-- ==================== 弹窗 6: 通用确认框 ==================== -->
   <dialog id="dialog-confirm" class="modal-dialog modal-xs" aria-labelledby="confirm-dialog-title">
     <form method="dialog" class="dialog-shell">
       <header class="dialog-header">
@@ -983,13 +983,13 @@
           <button type="button" class="chip-btn" data-tpl="\frac{3}{4}">分数 a/b</button>
           <button type="button" class="chip-btn" data-tpl="\sqrt{16}">根号 √x</button>
           <button type="button" class="chip-btn" data-tpl="x^{2}">平方 x²</button>
-          <button type="button" class="chip-btn" data-tpl="a_{n}">下标 a�?/button>
-          <button type="button" class="chip-btn" data-tpl="\begin{cases} x+y=5 \\ 2x-y=1 \end{cases}">方程�?/button>
+          <button type="button" class="chip-btn" data-tpl="a_{n}">下标 aₙ</button>
+          <button type="button" class="chip-btn" data-tpl="\begin{cases} x+y=5 \\ 2x-y=1 \end{cases}">方程组</button>
           <button type="button" class="chip-btn" data-tpl="90^{\circ}">角度 90°</button>
-          <button type="button" class="chip-btn" data-tpl="\pi r^{2}">圆面�?πr²</button>
+          <button type="button" class="chip-btn" data-tpl="\pi r^{2}">圆面积 πr²</button>
         </div>
         <label class="form-field">
-          <span>公式表达式（点上方模板直接改数字即可�?/span>
+          <span>公式表达式（点上方模板直接改数字即可）</span>
           <input type="text" id="input-formula-latex" class="text-input" placeholder="例如：\frac{2}{3}x + 1 = 5" required>
         </label>
         <div class="form-field">
@@ -1015,22 +1015,22 @@
       </header>
       <div class="dialog-body edit-form-body">
         <div class="pill-group" id="plot-preset-pills">
-          <button type="button" class="chip-btn" data-expr="2x + 1">一次函�?2x+1</button>
+          <button type="button" class="chip-btn" data-expr="2x + 1">一次函数 2x+1</button>
           <button type="button" class="chip-btn" data-expr="x^2 - 2x - 3">二次函数 x²-2x-3</button>
-          <button type="button" class="chip-btn" data-expr="6/x">反比�?6/x</button>
-          <button type="button" class="chip-btn" data-expr="abs(x - 1)">绝对�?|x-1|</button>
+          <button type="button" class="chip-btn" data-expr="6/x">反比例 6/x</button>
+          <button type="button" class="chip-btn" data-expr="abs(x - 1)">绝对值 |x-1|</button>
         </div>
         <div class="edit-row-2">
           <label class="form-field">
-            <span>函数表达式（y = ...�?/span>
+            <span>函数表达式（y = ...）</span>
             <input type="text" id="input-plot-expr" class="text-input" value="2x + 1" required>
           </label>
           <label class="form-field">
             <span>坐标范围（±范围）</span>
             <select id="select-plot-range" class="select-input">
-              <option value="5">-5 �?5</option>
-              <option value="6" selected>-6 �?6</option>
-              <option value="10">-10 �?10</option>
+              <option value="5">-5 到 5</option>
+              <option value="6" selected>-6 到 6</option>
+              <option value="10">-10 到 10</option>
             </select>
           </label>
         </div>
@@ -1046,11 +1046,11 @@
     </form>
   </dialog>
 
-  <!-- ==================== 弹窗 9: 新增 / 编辑大模型配�?==================== -->
+  <!-- ==================== 弹窗 9: 新增 / 编辑大模型配置 ==================== -->
   <dialog id="dialog-ai-profile" class="modal-dialog modal-md" closedby="any" aria-labelledby="ai-profile-dialog-title">
     <form method="dialog" id="form-ai-profile" class="dialog-shell">
       <header class="dialog-header">
-        <h1 id="ai-profile-dialog-title" class="dialog-title">新增大模型配�?/h1>
+        <h1 id="ai-profile-dialog-title" class="dialog-title">新增大模型配置</h1>
         <button type="button" class="icon-close-btn" data-close-dialog="dialog-ai-profile" aria-label="关闭">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -1060,25 +1060,25 @@
         <input type="hidden" id="ai-editing-preset" value="dashscope">
 
         <div class="form-field" id="ai-preset-section">
-          <span>选择常用厂商模板快速填�?/span>
+          <span>选择常用厂商模板快速填充</span>
           <div class="pill-group" id="ai-preset-pills">
-            <button type="button" class="chip-btn" data-preset="dashscope">阿里云百炼（通义千问�?/button>
+            <button type="button" class="chip-btn" data-preset="dashscope">阿里云百炼（通义千问）</button>
             <button type="button" class="chip-btn" data-preset="deepseek">DeepSeek</button>
             <button type="button" class="chip-btn" data-preset="ark">火山引擎（豆包）</button>
             <button type="button" class="chip-btn" data-preset="xiaomi">小米 MiMo</button>
             <button type="button" class="chip-btn" data-preset="hunyuan">腾讯混元</button>
-            <button type="button" class="chip-btn" data-preset="openai">OpenAI / 兼容�?/button>
+            <button type="button" class="chip-btn" data-preset="openai">OpenAI / 兼容站</button>
           </div>
           <p class="card-sub" id="ai-preset-note" style="margin-top: 4px;"></p>
         </div>
 
         <div class="sync-config-grid">
           <label class="form-field">
-            <span>配置名称（便于区分多个服务商�?/span>
+            <span>配置名称（便于区分多个服务商）</span>
             <input type="text" id="ai-profile-name" class="text-input" placeholder="如：小米 MiMo / 通义千问 / DeepSeek" required>
           </label>
           <label class="form-field">
-            <span>API Base URL（兼�?/chat/completions�?/span>
+            <span>API Base URL（兼容 /chat/completions）</span>
             <input type="url" id="ai-api-url" class="text-input" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" required>
           </label>
           <label class="form-field">
@@ -1093,13 +1093,13 @@
         <label class="form-field">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <span>可用模型列表（多个模型用逗号或换行分隔，全部将显示在页面下拉中）</span>
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-fetch-models">从接口拉取模�?/button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-fetch-models">从接口拉取模型</button>
           </div>
           <textarea id="ai-models-input" class="textarea-input" rows="2" placeholder="如：mimo-v2.6-pro, mimo-v2.6-flash" required></textarea>
         </label>
 
         <div class="backup-actions" style="margin-top: 4px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai-conn">测试模型连通�?/button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai-conn">测试模型连通性</button>
           <span id="ai-test-result" class="card-sub" style="align-self: center;"></span>
         </div>
       </div>
