@@ -62,8 +62,8 @@
 | 变量名 | 说明 | 示例值 |
 | :--- | :--- | :--- |
 | `PORT` | 监听端口 | `9000` |
-| `USER_TOKEN` | 普通家庭成员口令（看题/重做/练变式） | `KidStudy#2026` |
-| `ADMIN_TOKEN` | 家长管理员口令（增删改/模型/设置） | `ParentAdmin#2026!` |
+| `USER_TOKEN` | 普通家庭成员口令（错题增删改 / 重做 / 练变式；不可改系统配置） | `KidStudy#2026` |
+| `ADMIN_TOKEN` | 家长管理员口令（额外可改孩子档案、学科词库、模型与系统设置） | `ParentAdmin#2026!` |
 | `SESSION_SECRET` | Cookie 签名密钥（建议随机长字符串） | `your-random-32char-secret` |
 | `OSS_REGION` | OSS 地域 | `cn-hangzhou` |
 | `OSS_BUCKET` | OSS Bucket 名称 | `kids-mistakes-home` |

@@ -280,6 +280,21 @@ class MistakeStore {
     this._emitSyncStatus({ status: 'idle', message: '已锁定' });
   }
 
+  // 拉取云端数据时保护「本机已入库但尚未成功同步」的新错题，避免被云端旧版本整体覆盖。
+  // 判定：云端不存在该 _id，且 created_at 晚于云端最后更新时间（即本次入库产生的新记录）。
+  _mergeLocalOnlyMistakes(cloudData, cloudUpdatedAt) {
+    const cloudMistakes = Array.isArray(cloudData?.mistakes) ? cloudData.mistakes : [];
+    const localMistakes = Array.isArray(this.db?.mistakes) ? this.db.mistakes : [];
+    if (cloudMistakes.length === 0 && localMistakes.length === 0) return cloudData;
+    const cloudIds = new Set(cloudMistakes.map((m) => m && m._id).filter(Boolean));
+    const syncedAt = Number(cloudUpdatedAt || this.syncConfig.updated_at || 0);
+    const kept = localMistakes.filter(
+      (m) => m && m._id && !cloudIds.has(m._id) && Number(m.created_at || 0) > syncedAt
+    );
+    if (kept.length === 0) return cloudData;
+    return { ...cloudData, mistakes: [...kept, ...cloudMistakes] };
+  }
+
   async pullFromCloud() {
     this._emitSyncStatus({ status: 'syncing', message: '正在从云端拉取...' });
     try {
@@ -307,7 +322,10 @@ class MistakeStore {
         return await this.pushToCloud({ force: true });
       }
 
-      this.db = this._migrateIfNeeded(json.data);
+      const cloudData = this._migrateIfNeeded(json.data);
+      const mergedData = this._mergeLocalOnlyMistakes(cloudData, json.updated_at);
+      const keptLocalCount = (mergedData.mistakes?.length || 0) - (cloudData.mistakes?.length || 0);
+      this.db = mergedData;
       if (this.db.ai_config && typeof this.db.ai_config === 'object') {
         this.aiConfig = { ...defaultAiConfig(), ...this.db.ai_config };
         localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
@@ -316,13 +334,16 @@ class MistakeStore {
       }
       this._save({ skipCloudSync: true });
       this.saveSyncConfig({ rev: json.rev || 1, updated_at: json.updated_at || Date.now() });
+      if (keptLocalCount > 0) this.scheduleCloudSync(); // 把保留下来的本机新错题补推到云端
       this._emitSyncStatus({
-        status: 'synced',
-        message: '已同步云端最新数据',
+        status: keptLocalCount > 0 ? 'syncing' : 'synced',
+        message: keptLocalCount > 0
+          ? `已保留本机 ${keptLocalCount} 道新错题，正在补传云端`
+          : '已同步云端最新数据',
         rev: json.rev || 1,
         updated_at: json.updated_at || Date.now()
       });
-      return { ok: true, rev: json.rev };
+      return { ok: true, rev: json.rev, keptLocalCount };
     } catch (err) {
       this._emitSyncStatus({ status: 'error', message: err.message || '云端拉取失败' });
       return { ok: false, error: err.message };
@@ -390,8 +411,12 @@ class MistakeStore {
         return { ok: false, conflict: true, serverRev: json.currentRev };
       }
       if (res.status === 403) {
-        this._emitSyncStatus({ status: 'error', message: json.error || '普通口令无权执行此修改' });
-        await this.pullFromCloud();
+        // 普通口令写入被拒时绝不能再 pull 云端旧数据覆盖本地：
+        // 否则刚入库的错题会被静默回滚，UI 却已经提示「已入库」。
+        this._emitSyncStatus({
+          status: 'error',
+          message: json.error || '当前口令无权同步此修改，数据已保留在本机'
+        });
         return { ok: false, forbidden: true, error: json.error };
       }
       if (res.status === 401) {

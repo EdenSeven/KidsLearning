@@ -4277,12 +4277,9 @@ dialog.modal-dialog::backdrop {
   flex-shrink: 0;
 }
 
-/* 普通口令角色：隐藏管理入口与高危删除/编辑操作 */
+/* 普通口令角色：仅隐藏系统配置管理入口；错题的录入 / 编辑 / 删除权限与管理员一致 */
 body.is-user-role .nav-group-secondary,
 body.is-user-role .m-nav-btn[data-manage-entry="true"],
-body.is-user-role .mobile-manage-subnav,
-body.is-user-role #btn-delete-mistake,
-body.is-user-role #btn-edit-mistake,
-body.is-user-role #btn-mistakes-batch-delete {
+body.is-user-role .mobile-manage-subnav {
   display: none !important;
 }

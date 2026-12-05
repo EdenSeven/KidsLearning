@@ -211,11 +211,8 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint, subjects, chapters }) {
-  const targetSubjName =
-    manualSubjectId && manualSubjectId !== 'auto'
-      ? subjects.find((s) => s._id === manualSubjectId)?.name || '数学'
-      : demoSubjectHint || '数学';
+function pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapters }) {
+  const targetSubjName = demoSubjectHint || '数学';
 
   const subject = subjects.find((s) => s.name === targetSubjName) || subjects[0];
   const scopedChapters = chapters.filter(
@@ -235,7 +232,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       error_reason: subject.error_reasons[1] || subject.error_reasons[0],
       stuck_tags: ['人物角色混淆', '课文细节记忆偏差'],
       difficulty: '中等',
-      ai_detected: manualSubjectId === 'auto',
+      ai_detected: true,
       question_md: `根据课文《西门豹治邺》内容填空：\n\n西门豹巧用妙计，假装说河神娶媳妇不满意，惩治了（ ）和（ ），破除了迷信。`,
       wrong_note: '将故事中的反面角色“巫婆”与“官绅”写成了“老百姓”和“官员”。',
       analysis_md: `### 【错因点拨】\n混淆了故事里的受害者与施害者：西门豹惩罚的是装神弄鬼的**巫婆**与欺压百姓的**官绅（头子）**。${hintNote}\n\n### 【正确解答】\n依次填写：**巫婆**、**官绅（头子）**。`,
@@ -254,7 +251,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       error_reason: subject.error_reasons[0],
       stuck_tags: ['字母组合漏拼'],
       difficulty: '基础',
-      ai_detected: manualSubjectId === 'auto',
+      ai_detected: true,
       question_md: `根据中文提示完成句子：\n\n— What subjects do you like, Bobby?\n— I like _______ (科学) and _______ (体育).`,
       wrong_note: 'Science 漏写了字母 c，拼成了 Sience。',
       analysis_md: `### 【错因点拨】\n\`Science\` 中的 \`sc-\` 组合容易漏拼，记住词根 \`sci-\`（科学）+ \`-ence\`。${hintNote}\n\n### 【正确解答】\n**Science** ；**PE**`,
@@ -275,7 +272,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
       error_reason: '数量关系卡壳',
       stuck_tags: ['差倍少减1份', '份数关系建模'],
       difficulty: '中等',
-      ai_detected: manualSubjectId === 'auto',
+      ai_detected: true,
       question_md: `小红有 \`36\` 张邮票，小明的邮票张数是小红的 \`3\` 倍，小明比小红多多少张邮票？`,
       wrong_note: '直接算成了 36 × 3 = 108 张，忘记最后要减去小红的 36 张。',
       analysis_md: `### 【错因点拨】\n先找准“1 份数”（小红 \`36\` 张），小明是 \`3\` 份，**多出 \`3 - 1 = 2\` 份**。${hintNote}\n\n### 【正确解答步骤】\n\`36 × (3 - 1) = 36 × 2 = 72\`（张）`,
@@ -292,7 +289,7 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
     error_reason: '数量关系卡壳',
     stuck_tags: ['漏乘总价数量', '列表对齐缺失'],
     difficulty: '中等',
-    ai_detected: manualSubjectId === 'auto',
+    ai_detected: true,
     question_md: `买 \`3\` 个足球和 \`4\` 个篮球一共用去 \`430\` 元，每个足球 \`60\` 元，每个篮球多少元？（先列表整理条件，再列式解答）`,
     wrong_note: '算总价时只减去了 1 个足球的价钱 60 元，漏乘了足球个数 3。',
     analysis_md: `### 【错因点拨】\n先用列表法把数量与单价对齐，就不会漏掉“\`3\` 个足球的总价”。${hintNote}\n\n| 球类 | 数量（个） | 单价（元） |\n| :---: | :---: | :---: |\n| 足球 | 3 | 60 |\n| 篮球 | 4 | ？ |\n\n### 【正确解答步骤】\n1. \`3\` 个足球总价：\`60 × 3 = 180\`（元）\n2. \`4\` 个篮球总价：\`430 - 180 = 250\`（元）\n   *(注：按本题计算为 \`250 ÷ 4 = 62.5\` 元)*`,
@@ -304,11 +301,11 @@ function pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint
 /**
  * 1. AI 拍图自动识科、提取知识点与结构化错题
  */
-export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, child, manualSubjectId, userHint, subjects, chapters }) {
+export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, child, userHint, subjects, chapters }) {
   const cfg = store.getAiConfig();
   if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(1300);
-    return pickDemoRecognition({ demoSubjectHint, child, manualSubjectId, userHint, subjects, chapters });
+    return pickDemoRecognition({ demoSubjectHint, child, userHint, subjects, chapters });
   }
 
   const subjectDict = subjects.map((s) => ({
@@ -321,14 +318,9 @@ export async function recognizeMistakeImage({ imageDataUrl, demoSubjectHint, chi
     .filter((c) => c.grade === child.current_grade && c.semester === child.current_semester)
     .map((c) => ({ chapter_id: c._id, subject_id: c.subject_id, title: c.title }));
 
-  const manualNote =
-    manualSubjectId && manualSubjectId !== 'auto'
-      ? `家长已指定学科为 ${subjects.find((s) => s._id === manualSubjectId)?.name} (${manualSubjectId})，请使用该学科。`
-      : '请自动识别图片属于数学、语文还是英语中的哪一科，并输出对应 subject_id。';
-
   const prompt = `你是一位资深中国中小学教师。请识别图片中的错题并严格返回 JSON 对象（不要输出多余解释）：
 学生档案：${child.current_grade}${child.current_semester}，教材：${JSON.stringify(child.textbooks || {})}。
-${manualNote}
+请自动识别图片属于数学、语文还是英语中的哪一科，并输出对应 subject_id。
 家长补充提示：${userHint || '无'}
 
 候选学科、知识点与错因字典：
@@ -383,7 +375,7 @@ ${JSON.stringify(candidateChapters)}
       ? parsed.stuck_tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 3)
       : [],
     difficulty: parsed.difficulty || '中等',
-    ai_detected: manualSubjectId === 'auto',
+    ai_detected: true,
     question_md: parsed.question_md || '题干解析失败，请点击编辑补充。',
     wrong_note: parsed.wrong_note || '',
     analysis_md: parsed.analysis_md || '',

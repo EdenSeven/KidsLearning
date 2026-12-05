@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=43">
+  <link rel="stylesheet" href="./css/app.css?v=51">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -55,7 +55,7 @@
         <p class="family-lock-error" id="lock-error-msg" hidden></p>
         <button type="submit" class="btn btn-primary" id="btn-unlock-family">解锁进入</button>
       </form>
-      <p class="family-lock-hint">普通口令可做题、重做与问 AI；管理员口令可增删错题与配置模型。</p>
+      <p class="family-lock-hint">普通口令可录入、重做、编辑与删除错题，也可问 AI；仅孩子档案、学科词库、模型配置等系统设置需管理员口令。</p>
     </div>
   </div>
 
@@ -349,9 +349,6 @@
             <p class="card-sub" style="margin-top: 8px; text-align: center;">拖动蓝色选框或拖拽四角调整范围；也可在空白处直接拉出新选框。</p>
 
             <div class="crop-bottom-row">
-              <select id="capture-subject-select" class="select-input" style="max-width: 170px;" aria-label="科目识别方式">
-                <option value="auto" selected>AI 自动识别科目</option>
-              </select>
               <input type="text" id="capture-hint-input" class="text-input" placeholder="选填备注，如：考的是倍数关系 / 漏看单位">
               <button type="button" class="btn btn-secondary" id="btn-crop-cancel-diagram" hidden>返回核对</button>
               <button type="button" class="btn btn-primary" id="btn-submit-crop">识别选中区域</button>
@@ -1116,6 +1113,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=43"></script>
+  <script type="module" src="./js/app.js?v=51"></script>
 </body>
 </html>

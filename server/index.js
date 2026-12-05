@@ -186,26 +186,6 @@ function sendJson(res, status, data, extraHeaders = {}, req = null) {
   res.end(JSON.stringify(data));
 }
 
-function validateUserRoleStateWrite(prevData, nextData) {
-  if (!prevData || typeof prevData !== 'object') return { ok: true };
-  const prevMistakes = Array.isArray(prevData.mistakes) ? prevData.mistakes : [];
-  const nextMistakes = Array.isArray(nextData?.mistakes) ? nextData.mistakes : [];
-  if (nextMistakes.length < prevMistakes.length) {
-    return { ok: false, reason: '普通口令无权删除错题，请使用管理员口令' };
-  }
-  const prevChildren = Array.isArray(prevData.children) ? prevData.children : [];
-  const nextChildren = Array.isArray(nextData?.children) ? nextData.children : [];
-  if (JSON.stringify(prevChildren) !== JSON.stringify(nextChildren)) {
-    return { ok: false, reason: '普通口令无权修改孩子档案，请使用管理员口令' };
-  }
-  const prevSubjects = Array.isArray(prevData.subjects) ? prevData.subjects : [];
-  const nextSubjects = Array.isArray(nextData?.subjects) ? nextData.subjects : [];
-  if (JSON.stringify(prevSubjects) !== JSON.stringify(nextSubjects)) {
-    return { ok: false, reason: '普通口令无权修改学科与知识点词库，请使用管理员口令' };
-  }
-  return { ok: true };
-}
-
 function isHttpsRequest(req) {
   const proto = (req.headers['x-forwarded-proto'] || '').toString().toLowerCase();
   return proto === 'https' || Boolean(req.socket?.encrypted);
@@ -376,12 +356,14 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (session.role === 'user') {
-        const check = validateUserRoleStateWrite(current?.data, body.data);
-        if (!check.ok) {
-          return replyJson(403, { error: check.reason });
-        }
-        if (current?.data?.ai_config) {
-          body.data.ai_config = current.data.ai_config;
+        // 权限边界：普通成员可自由录入 / 编辑 / 删除错题，仅不能更改系统配置。
+        // 孩子档案、学科与章节词库、大模型配置一律以云端为准覆盖，避免误改或越权；
+        // 错题、学习状态、诊断报告等业务数据全部放行。
+        if (current?.data) {
+          for (const key of ['children', 'subjects', 'chapters', 'ai_config']) {
+            if (current.data[key] !== undefined) body.data[key] = current.data[key];
+            else delete body.data[key];
+          }
         }
       }
 

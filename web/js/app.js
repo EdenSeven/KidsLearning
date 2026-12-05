@@ -60,7 +60,6 @@ const state = {
   mistakesSelectedIds: new Set(),
 
   // 拍错题页状态（pick -> crop -> review）
-  captureSubjectId: 'auto',
   captureStage: 'pick',
   captureImage: null,
   captureDraft: null,
@@ -531,16 +530,6 @@ function renderCapturePage() {
   populateModelProfileSelect(document.getElementById('capture-model-select'));
 
   setCaptureStage(state.captureStage);
-
-  const subjSel = document.getElementById('capture-subject-select');
-  subjSel.replaceChildren();
-  [{ _id: 'auto', name: 'AI 自动识别科目' }, ...store.getSubjects().map((s) => ({ _id: s._id, name: `指定 ${s.name}` }))].forEach((s) => {
-    const opt = document.createElement('option');
-    opt.value = s._id;
-    opt.textContent = s.name;
-    if (s._id === state.captureSubjectId) opt.selected = true;
-    subjSel.appendChild(opt);
-  });
 }
 
 function setCapturedImage(imgInfo) {
@@ -643,7 +632,6 @@ async function submitCropForRecognition() {
   const subjects = store.getSubjects();
   const chapters = store.getChapters();
   const userHint = document.getElementById('capture-hint-input').value.trim();
-  const manualSubjectId = state.captureSubjectId;
 
   const btn = document.getElementById('btn-submit-crop');
   const statusBar = document.getElementById('capture-ai-status-bar');
@@ -677,7 +665,6 @@ async function submitCropForRecognition() {
       imageDataUrl: cropped.dataUrl,
       demoSubjectHint: state.captureImage.demoSubject,
       child,
-      manualSubjectId,
       userHint,
       subjects,
       chapters
@@ -687,7 +674,7 @@ async function submitCropForRecognition() {
     const fallbackCropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 1080, quality: 0.86 }).catch(
       () => state.captureImage
     );
-    const fallbackSubj = manualSubjectId !== 'auto' ? manualSubjectId : subjects[0]._id;
+    const fallbackSubj = subjects[0]._id;
     openReviewStage({
       croppedInfo: fallbackCropped,
       child,
@@ -722,10 +709,13 @@ function saveReviewedCapture(keepSourceForNext = false) {
   const draft = state.captureDraft;
   if (!draft) return;
 
+  // 用最新孩子档案做学期快照：识别过程中若家长改过年级/学期，
+  // 旧快照会被错题本的「本学期」筛选挡掉，看起来就像没入库。
+  const child = store.getChildById(draft.child._id) || draft.child;
   const saved = store.createMistake({
-    child_id: draft.child._id,
-    grade_snapshot: draft.child.current_grade,
-    semester_snapshot: draft.child.current_semester,
+    child_id: child._id,
+    grade_snapshot: child.current_grade,
+    semester_snapshot: child.current_semester,
     subject_id: document.getElementById('review-subject-select').value,
     knowledge_point: document.getElementById('review-kp-input').value.trim() || '综合知识点',
     difficulty: document.getElementById('review-difficulty-select').value,
@@ -745,6 +735,8 @@ function saveReviewedCapture(keepSourceForNext = false) {
   state.captureDraft = null;
   document.getElementById('review-crop-thumb').removeAttribute('src');
   document.getElementById('capture-hint-input').value = '';
+  // 草稿绑定的孩子就是本次归档对象：识别期间若切换过孩子，切回错题本才看得到刚入库的题
+  state.currentChildId = saved.child_id;
   syncGlobalChildSelects();
 
   const subjName = store.getSubjectById(saved.subject_id)?.name || '';
@@ -752,14 +744,21 @@ function saveReviewedCapture(keepSourceForNext = false) {
   toast.hidden = false;
   toast.replaceChildren();
   const msg = document.createElement('span');
-  msg.textContent = `已入库：${subjName} · ${saved.knowledge_point}（原图已销毁）。`;
+  msg.textContent = `已入库：${child.name ? `${child.name} · ` : ''}${subjName} · ${saved.knowledge_point}（原图已销毁）。`;
   const goBtn = document.createElement('button');
   goBtn.type = 'button';
   goBtn.className = 'btn btn-secondary btn-xs';
   goBtn.textContent = '去错题本查看';
   goBtn.addEventListener('click', () => {
+    // 清空上一次遗留的筛选条件，否则新录入的错题会被旧的知识点/错因/章节筛选挡住
     state.mistakesSubjectId = 'all';
     state.mistakesStatus = 'pending';
+    state.mistakesKnowledgePoint = '';
+    state.mistakesChapterId = '';
+    state.mistakesReason = '';
+    state.mistakesSemesterMode = 'current';
+    state.mistakesPaperMode = false;
+    state.mistakesSelectedIds.clear();
     switchPage('mistakes');
   });
   toast.append(msg, goBtn);
@@ -2554,9 +2553,6 @@ function bindEvents() {
   };
   document.getElementById('capture-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
   document.getElementById('analytics-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
-  document.getElementById('capture-subject-select').addEventListener('change', (e) => {
-    state.captureSubjectId = e.target.value;
-  });
   document.getElementById('input-camera').addEventListener('change', (e) => {
     handleImageSelected(e.target.files?.[0]);
     e.target.value = '';
@@ -2566,10 +2562,7 @@ function bindEvents() {
     e.target.value = '';
   });
   document.getElementById('btn-demo-photo').addEventListener('click', () => {
-    const manualSubjName = state.captureSubjectId === 'auto'
-      ? 'random'
-      : store.getSubjectById(state.captureSubjectId)?.name || '数学';
-    setCapturedImage(generateDemoExamPhoto(manualSubjName));
+    setCapturedImage(generateDemoExamPhoto('random'));
   });
   document.getElementById('btn-crop-all').addEventListener('click', () => cropCtrl?.selectAll());
   document.getElementById('btn-rotate-img').addEventListener('click', async () => {
@@ -3110,6 +3103,10 @@ function updateSyncStatusUi(statusObj) {
   if (settingsStatus) {
     const revText = statusObj.rev ? `（云端版本 v${statusObj.rev}）` : '';
     settingsStatus.textContent = `当前同步状态：${statusObj.message || '仅本地存储'}${revText}`;
+  }
+  // 同步失败必须让用户看见：以前只有侧栏小字，失败回滚后还显示「已入库」
+  if ((statusObj.status === 'error' || statusObj.status === 'conflict') && statusObj.message) {
+    showProgressToast(`同步失败：${statusObj.message}`);
   }
 }
 
