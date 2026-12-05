@@ -308,10 +308,10 @@ class MistakeStore {
       }
 
       this.db = this._migrateIfNeeded(json.data);
-      if (this.syncConfig.role !== 'user' && this.db.ai_config && typeof this.db.ai_config === 'object') {
+      if (this.db.ai_config && typeof this.db.ai_config === 'object') {
         this.aiConfig = { ...defaultAiConfig(), ...this.db.ai_config };
         localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
-      } else if (this.syncConfig.role !== 'user' && !this.db.ai_config && this.aiConfig.profiles?.length > 0) {
+      } else if (this.syncConfig.role === 'admin' && !this.db.ai_config && this.aiConfig.profiles?.length > 0) {
         this.db.ai_config = clone(this.aiConfig);
       }
       this._save({ skipCloudSync: true });
