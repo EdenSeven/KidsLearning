@@ -1932,28 +1932,44 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-muted);
 }
 
+/* minmax(0, 1fr) 防止长标签 / 长输入把列撑宽，挤压相邻列 */
 .edit-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
 /* 错因归类 + 一句话概括：上下两行，让长文本有完整宽度 */
 .edit-row-stack {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
 .edit-row-3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+/* 窄屏降列：三列在弹窗里会挤，先降两列、再降单列 */
+@media (max-width: 720px) {
+  .edit-row-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .edit-row-2,
+  .edit-row-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .confirm-msg {
@@ -2554,7 +2570,8 @@ dialog::backdrop {
 .crop-img-wrap img {
   display: block;
   max-width: 100%;
-  max-height: 440px;
+  /* 按视口高度收住图片，保证下方识别按钮与 AI 状态条无需滚动即可看到 */
+  max-height: min(46vh, 360px);
   object-fit: contain;
   pointer-events: none;
 }
@@ -2576,18 +2593,20 @@ dialog::backdrop {
 
 .crop-handle {
   position: absolute;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid #FFFFFF;
   box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
 }
 
-.crop-handle.is-nw { top: -7px; left: -7px; cursor: nwse-resize; }
-.crop-handle.is-ne { top: -7px; right: -7px; cursor: nesw-resize; }
-.crop-handle.is-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
-.crop-handle.is-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+/* 把手收进选框内部：overlay 设了 overflow:hidden，骑在框外的部分会被裁掉，
+   框贴边时（尤其全选整图后）底部把手点不中，会退化成「重选区域」。 */
+.crop-handle.is-nw { top: 0; left: 0; cursor: nwse-resize; }
+.crop-handle.is-ne { top: 0; right: 0; cursor: nesw-resize; }
+.crop-handle.is-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.crop-handle.is-se { bottom: 0; right: 0; cursor: nwse-resize; }
 
 .crop-bottom-row {
   display: flex;

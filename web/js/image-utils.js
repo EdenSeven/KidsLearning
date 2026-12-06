@@ -262,7 +262,10 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
   let startX = 0;
   let startY = 0;
   let startRect = null;
+  let drawStarted = false;
   const MIN = 0.08;
+  const EDGE_PX = 12;
+  const DRAG_THRESHOLD_PX = 4;
 
   function render() {
     boxEl.style.left = `${(rect.x * 100).toFixed(2)}%`;
@@ -287,6 +290,21 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
     };
   }
 
+  // 四角把手贴边时可能被 overflow 裁掉一部分，或用户点在把手外侧几像素；
+  // 这些位置统一按「最近的角」判为缩放，避免退化成「重选区域」。
+  function nearestCorner(nx, ny) {
+    const r = overlayEl.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const px = nx * r.width;
+    const py = ny * r.height;
+    const dLeft = Math.abs(px - rect.x * r.width);
+    const dRight = Math.abs(px - (rect.x + rect.w) * r.width);
+    const dTop = Math.abs(py - rect.y * r.height);
+    const dBottom = Math.abs(py - (rect.y + rect.h) * r.height);
+    if (Math.min(dLeft, dRight) > EDGE_PX || Math.min(dTop, dBottom) > EDGE_PX) return null;
+    return (dTop <= dBottom ? 'n' : 's') + (dLeft <= dRight ? 'w' : 'e');
+  }
+
   overlayEl.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('[data-handle]')?.dataset.handle;
     const insideBox = e.target.closest('#crop-box');
@@ -294,16 +312,18 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
     startX = nx;
     startY = ny;
     startRect = { ...rect };
+    drawStarted = false;
 
     if (handle) {
       action = handle;
-    } else if (insideBox) {
-      action = 'move';
     } else {
-      action = 'draw';
-      rect = { x: nx, y: ny, w: 0.02, h: 0.02 };
-      render();
+      const corner = nearestCorner(nx, ny);
+      if (corner) action = corner;
+      else if (insideBox) action = 'move';
+      else action = 'draw';
     }
+    // 纯点击不在 down 时改写选框：等真正拖动超过阈值才画新框，
+    // 否则误触一下就会把原框缩成小点（看起来像「重选区域」）。
     overlayEl.setPointerCapture(e.pointerId);
   });
 
@@ -312,6 +332,12 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
     const { nx, ny } = toNorm(e);
     const dx = nx - startX;
     const dy = ny - startY;
+
+    if (action === 'draw' && !drawStarted) {
+      const r = overlayEl.getBoundingClientRect();
+      if (Math.hypot(dx * r.width, dy * r.height) < DRAG_THRESHOLD_PX) return;
+      drawStarted = true;
+    }
 
     if (action === 'move') {
       rect.x = clamp(startRect.x + dx, 0, 1 - startRect.w);
@@ -354,7 +380,7 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
 
   const endDrag = () => {
     if (!action) return;
-    if (action === 'draw' && (rect.w < MIN || rect.h < MIN)) {
+    if (action === 'draw' && drawStarted && (rect.w < MIN || rect.h < MIN)) {
       // 误触空白处时恢复为默认或最小可用框
       rect = {
         x: clamp(rect.x, 0, 1 - Math.max(rect.w, 0.3)),
@@ -366,6 +392,7 @@ export function createCropController({ overlayEl, boxEl, infoEl }) {
     }
     action = null;
     startRect = null;
+    drawStarted = false;
   };
 
   overlayEl.addEventListener('pointerup', endDrag);
