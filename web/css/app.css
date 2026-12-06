@@ -2548,6 +2548,14 @@ dialog::backdrop {
   gap: 8px;
 }
 
+/* 识别进行中：裁剪图已提交给 AI，收起大图与框选工具，
+   让「识别选中区域」按钮和 AI 状态条无需滚动即可看到 */
+.capture-crop-card.is-recognizing .crop-toolbar,
+.capture-crop-card.is-recognizing .crop-stage-wrap,
+.capture-crop-card.is-recognizing .crop-hint-text {
+  display: none;
+}
+
 .crop-stage-wrap {
   display: flex;
   justify-content: center;

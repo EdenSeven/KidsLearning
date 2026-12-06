@@ -21,7 +21,8 @@
         <view class="drop-sub">建议拍清晰整道题及孩子的作答痕迹，识别更准确</view>
       </view>
 
-      <view class="preview-wrap" wx:else>
+      <!-- 识别进行中：原图已提交给 AI，收起大图，让状态条与识别按钮留在首屏 -->
+      <view class="preview-wrap" wx:elif="{{!recognizing}}">
         <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindtap="onPreviewImage" />
         <view class="preview-actions">
           <view class="mini-btn" bindtap="onChooseImage">重新选图</view>

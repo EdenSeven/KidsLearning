@@ -482,6 +482,12 @@ function setCaptureStage(stage) {
   const exitBtn = document.getElementById('btn-capture-exit');
   if (exitBtn) exitBtn.hidden = stage === 'pick';
 
+  // 识别进行中：原图已交给 AI，收起大图与框选工具，让识别按钮和 AI 状态条留在首屏
+  document.getElementById('capture-stage-crop')?.classList.toggle(
+    'is-recognizing',
+    stage === 'crop' && state.isRecognizing
+  );
+
   const cancelDiagBtn = document.getElementById('btn-crop-cancel-diagram');
   const submitBtn = document.getElementById('btn-submit-crop');
   if (cancelDiagBtn) cancelDiagBtn.hidden = !state.cropDiagramMode;
@@ -648,6 +654,7 @@ async function submitCropForRecognition() {
   };
 
   state.isRecognizing = true;
+  setCaptureStage('crop'); // 刷新 is-recognizing 状态：收起大图与框选工具
   btn.disabled = true;
   btn.textContent = 'AI 解析中...';
   setStatus('正在压缩裁剪选中区域...');
@@ -698,6 +705,7 @@ async function submitCropForRecognition() {
       statusBar.replaceChildren();
     }
     state.isRecognizing = false;
+    setCaptureStage(state.captureStage); // 复原裁剪卡片，下次框选图片正常显示
     btn.disabled = false;
     btn.textContent = '识别选中区域';
   }
