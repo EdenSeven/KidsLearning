@@ -609,12 +609,13 @@ function openGradePaperDialog(paperId) {
   if (!paper) return;
   state.activeGradePaper = paper;
   state.gradePhotos = [];
+  state.gradePhotosDirty = false;
   const prevById = new Map((paper.results || []).map((r) => [r.mistake_id, r]));
   state.gradeDraftResults = paper.mistake_ids.map((id) => {
     const prev = prevById.get(id);
     return {
       mistake_id: id,
-      is_correct: prev ? Boolean(prev.is_correct) : false,
+      is_correct: prev ? Boolean(prev.is_correct) : null,
       student_answer: prev?.student_answer || '',
       ai_comment: prev?.ai_comment || ''
     };
@@ -622,20 +623,46 @@ function openGradePaperDialog(paperId) {
 
   document.getElementById('grade-dialog-title').textContent = paper.title;
   document.getElementById('grade-paper-meta').textContent = `共 ${paper.mistake_ids.length} 题 · ${formatDate(paper.created_at)} 组卷`;
-  document.getElementById('grade-ai-status').textContent = '可添加多页作答照片，全部拍完后点「开始 AI 批改」，也可直接在下方手动勾选对错。';
+  document.getElementById('grade-ai-status').textContent = '可添加多页作答照片后点「开始 AI 批改」，或直接在下方手动勾选每题对错。';
   renderGradePhotosStrip();
   renderGradePaperRows();
   document.getElementById('dialog-grade-paper').showModal();
 }
 
-function renderGradePhotosStrip() {
-  const strip = document.getElementById('grade-photos-strip');
-  const startBtn = document.getElementById('btn-start-ai-grade');
+function updateGradeDialogButtons() {
   const photos = state.gradePhotos || [];
+  const results = state.gradeDraftResults || [];
+  const startBtn = document.getElementById('btn-start-ai-grade');
+  const confirmBtn = document.getElementById('btn-confirm-grade-paper');
+
   if (startBtn) {
     startBtn.hidden = photos.length === 0;
-    startBtn.textContent = `开始 AI 批改 (${photos.length} 页)`;
+    startBtn.textContent = state.gradePhotosDirty
+      ? `开始 AI 批改 (${photos.length} 页)`
+      : `重新 AI 批改 (${photos.length} 页)`;
+    startBtn.classList.toggle('btn-primary', Boolean(state.gradePhotosDirty));
+    startBtn.classList.toggle('btn-secondary', !state.gradePhotosDirty);
   }
+
+  if (confirmBtn) {
+    const hasUngradedPhotos = photos.length > 0 && state.gradePhotosDirty;
+    const allMarked = results.length > 0 && results.every((r) => r.is_correct === true || r.is_correct === false);
+    confirmBtn.disabled = hasUngradedPhotos || !allMarked;
+    if (hasUngradedPhotos) {
+      confirmBtn.textContent = '请先点上方「开始 AI 批改」';
+    } else if (!allMarked) {
+      const doneCnt = results.filter((r) => r.is_correct === true || r.is_correct === false).length;
+      confirmBtn.textContent = `请先批改全部题目 (${doneCnt}/${results.length})`;
+    } else {
+      confirmBtn.textContent = '确认同步批改结果';
+    }
+  }
+}
+
+function renderGradePhotosStrip() {
+  const strip = document.getElementById('grade-photos-strip');
+  const photos = state.gradePhotos || [];
+  updateGradeDialogButtons();
   if (!strip) return;
   strip.replaceChildren();
   strip.hidden = photos.length === 0;
@@ -655,6 +682,7 @@ function renderGradePhotosStrip() {
     rm.title = '移除该页';
     rm.addEventListener('click', () => {
       state.gradePhotos.splice(idx, 1);
+      state.gradePhotosDirty = state.gradePhotos.length > 0;
       renderGradePhotosStrip();
     });
     card.append(img, cap, rm);
@@ -691,7 +719,7 @@ function renderGradePaperRows() {
 
     const okBtn = document.createElement('button');
     okBtn.type = 'button';
-    okBtn.className = `grade-toggle-btn is-correct${item.is_correct ? ' is-active' : ''}`;
+    okBtn.className = `grade-toggle-btn is-correct${item.is_correct === true ? ' is-active' : ''}`;
     okBtn.textContent = '✅ 做对';
     okBtn.addEventListener('click', () => {
       item.is_correct = true;
@@ -700,7 +728,7 @@ function renderGradePaperRows() {
 
     const errBtn = document.createElement('button');
     errBtn.type = 'button';
-    errBtn.className = `grade-toggle-btn is-wrong${!item.is_correct ? ' is-active' : ''}`;
+    errBtn.className = `grade-toggle-btn is-wrong${item.is_correct === false ? ' is-active' : ''}`;
     errBtn.textContent = '❌ 做错';
     errBtn.addEventListener('click', () => {
       item.is_correct = false;
@@ -711,6 +739,7 @@ function renderGradePaperRows() {
     row.append(main, toggles);
     box.appendChild(row);
   });
+  updateGradeDialogButtons();
 }
 
 async function addGradePaperFiles(fileList) {
@@ -725,8 +754,9 @@ async function addGradePaperFiles(fileList) {
       state.gradePhotos.push(dataUrl);
     } catch { /* skip broken image */ }
   }
+  state.gradePhotosDirty = state.gradePhotos.length > 0;
   renderGradePhotosStrip();
-  statusEl.textContent = `已添加 ${state.gradePhotos.length} 页作答照片，可继续拍照添页，或点「开始 AI 批改」。`;
+  statusEl.textContent = `已添加 ${state.gradePhotos.length} 页作答照片，请点击「开始 AI 批改」完成自动判卷。`;
 }
 
 async function runAiGradeOnPaper() {
@@ -760,6 +790,8 @@ async function runAiGradeOnPaper() {
       item.student_answer = String(matched.student_answer || '');
       item.ai_comment = String(matched.ai_comment || '');
     });
+    state.gradePhotosDirty = false;
+    renderGradePhotosStrip();
     renderGradePaperRows();
     statusEl.textContent = 'AI 批改完成！请核对下方每题状态，确认无误后点击「确认同步批改结果」。';
   } catch (err) {
