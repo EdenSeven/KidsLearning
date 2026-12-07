@@ -210,6 +210,16 @@
     <!-- 主内容工作区 -->
     <main class="app-main">
       <div class="desktop-topbar">
+        <div class="desktop-topbar-left">
+          <div class="topbar-illust" id="topbar-theme-illust" aria-hidden="true"></div>
+          <div class="topbar-meta">
+            <div class="topbar-greeting" id="topbar-greeting">上午好，一起攻克错题吧</div>
+            <div class="topbar-subline">
+              <span class="topbar-clock" id="topbar-clock"></span>
+              <span class="topbar-weather-pill" id="topbar-weather-pill" hidden></span>
+            </div>
+          </div>
+        </div>
         <div class="child-picker" id="desktop-child-picker">
           <button type="button" class="child-picker-btn" id="btn-desktop-child-picker" aria-haspopup="listbox" aria-expanded="false">
             <span class="child-avatar-dot" id="desktop-child-avatar">宝</span>
@@ -376,7 +386,15 @@
               <button type="button" class="btn btn-secondary" id="btn-crop-cancel-diagram" hidden>返回核对</button>
               <button type="button" class="btn btn-primary" id="btn-submit-crop">识别选中区域</button>
             </div>
-            <div id="capture-ai-status-bar" class="ai-diag-status-bar" style="margin-top: 12px;" hidden></div>
+            <!-- 识别进行中：整卡切换为居中处理态，替代禁用按钮与状态条 -->
+            <div class="recognizing-state" id="capture-recognizing-state" hidden>
+              <div class="recognizing-spinner" aria-hidden="true"></div>
+              <h3 class="recognizing-title">AI 正在识别题目</h3>
+              <p class="recognizing-detail" id="capture-recognizing-detail">正在压缩裁剪选中区域…</p>
+              <p class="recognizing-meta"><span id="capture-recognizing-model">云端模型</span><span class="recognizing-sep">·</span>已耗时 <span id="capture-recognizing-elapsed">0</span>s</p>
+              <div class="recognizing-progress" aria-hidden="true"><span class="recognizing-progress-bar"></span></div>
+              <p class="recognizing-hint">通常 10–40 秒，识别期间请勿关闭页面</p>
+            </div>
           </div>
 
           <!-- 态 3: AI 识别结果核对与即时修改 -->

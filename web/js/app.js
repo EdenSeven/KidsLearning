@@ -529,11 +529,11 @@ function setCaptureStage(stage) {
   const exitBtn = document.getElementById('btn-capture-exit');
   if (exitBtn) exitBtn.hidden = stage === 'pick';
 
-  // 识别进行中：原图已交给 AI，收起大图与框选工具，让识别按钮和 AI 状态条留在首屏
-  document.getElementById('capture-stage-crop')?.classList.toggle(
-    'is-recognizing',
-    stage === 'crop' && state.isRecognizing
-  );
+  // 识别进行中：原图已交给 AI，收起大图与框选工具，整卡切换为居中的识别处理态
+  const isRecognizing = stage === 'crop' && state.isRecognizing;
+  document.getElementById('capture-stage-crop')?.classList.toggle('is-recognizing', isRecognizing);
+  const recogState = document.getElementById('capture-recognizing-state');
+  if (recogState) recogState.hidden = !isRecognizing;
 
   const cancelDiagBtn = document.getElementById('btn-crop-cancel-diagram');
   const submitBtn = document.getElementById('btn-submit-crop');
@@ -2466,6 +2466,8 @@ function applyTheme(theme, persist = true) {
 
   const captureMascot = document.getElementById('capture-theme-mascot');
   if (captureMascot) captureMascot.innerHTML = themeObj.svg.replace('width="24" height="24"', 'width="38" height="38"');
+  const topbarIllust = document.getElementById('topbar-theme-illust');
+  if (topbarIllust) topbarIllust.innerHTML = themeObj.svg.replace('width="24" height="24"', 'width="26" height="26"');
 
   document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
     const active = btn.dataset.themeChoice === next;
@@ -3350,6 +3352,88 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
   }
 }
 
+function wmoWeatherLabel(code) {
+  if (code === 0) return { icon: '☀️', text: '晴' };
+  if (code <= 3) return { icon: '⛅', text: '多云' };
+  if (code <= 48) return { icon: '🌫️', text: '雾' };
+  if (code <= 67 || (code >= 80 && code <= 82)) return { icon: '🌧️', text: '雨' };
+  if (code <= 77 || (code >= 85 && code <= 86)) return { icon: '❄️', text: '雪' };
+  if (code >= 95) return { icon: '⛈️', text: '雷阵雨' };
+  return { icon: '🌤️', text: '晴间多云' };
+}
+
+function updateTopbarClock() {
+  const clockEl = document.getElementById('topbar-clock');
+  const greetEl = document.getElementById('topbar-greeting');
+  if (!clockEl && !greetEl) return;
+  const now = new Date();
+  const h = now.getHours();
+  const greet = h < 9 ? '早安' : h < 12 ? '上午好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  if (greetEl) greetEl.textContent = `${greet}，今天也要元气满满哦`;
+  if (clockEl) {
+    const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const pad = (n) => String(n).padStart(2, '0');
+    clockEl.textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${weeks[now.getDay()]} ${pad(h)}:${pad(now.getMinutes())}`;
+  }
+}
+
+async function initTopbarClockAndWeather() {
+  updateTopbarClock();
+  setInterval(updateTopbarClock, 30000);
+
+  const weatherEl = document.getElementById('topbar-weather-pill');
+  if (!weatherEl) return;
+
+  const WEATHER_CACHE_KEY = 'kids_learning_weather_v1';
+  const showWeather = (label) => {
+    if (!label) return;
+    weatherEl.textContent = label;
+    weatherEl.hidden = false;
+  };
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
+    if (cached && cached.label && Date.now() - Number(cached.ts || 0) < 30 * 60 * 1000) {
+      showWeather(cached.label);
+      return;
+    }
+  } catch {}
+
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3500);
+    const geoRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!geoRes.ok) return;
+    const geo = await geoRes.json();
+    const lat = Number(geo.latitude);
+    const lon = Number(geo.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+    const wCtrl = new AbortController();
+    const wTimer = setTimeout(() => wCtrl.abort(), 4000);
+    const wRes = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`,
+      { signal: wCtrl.signal }
+    );
+    clearTimeout(wTimer);
+    if (!wRes.ok) return;
+    const wJson = await wRes.json();
+    const cw = wJson.current_weather;
+    if (!cw || typeof cw.temperature !== 'number') return;
+
+    const desc = wmoWeatherLabel(Number(cw.weathercode));
+    const city = geo.city ? `${geo.city} ` : '';
+    const label = `${desc.icon} ${city}${desc.text} ${Math.round(cw.temperature)}°C`;
+    showWeather(label);
+    try {
+      localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ label, ts: Date.now() }));
+    } catch {}
+  } catch {
+    // 离线或接口受限时静默降级，仅显示日期时间
+  }
+}
+
 async function bootstrapApp() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -3364,6 +3448,7 @@ async function bootstrapApp() {
   } catch { /* ignore URL param errors */ }
 
   applyTheme(getEffectiveTheme(), false);
+  initTopbarClockAndWeather();
   store.onSyncStatus(updateSyncStatusUi);
   bindEvents();
   registerServiceWorker();
