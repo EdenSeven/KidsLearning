@@ -2763,6 +2763,18 @@ function bindEvents() {
     setCaptureStage('crop');
     cropCtrl?.resetDefault();
   });
+  document.getElementById('review-crop-thumb')?.addEventListener('click', (e) => {
+    const src = e.currentTarget.getAttribute('src');
+    if (!src) return;
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.75);display:grid;place-items:center;padding:24px;cursor:zoom-out;';
+    const img = document.createElement('img');
+    img.src = src;
+    img.style.cssText = 'max-width:92vw;max-height:88vh;border-radius:12px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.4);';
+    overlay.appendChild(img);
+    overlay.addEventListener('click', () => overlay.remove());
+    document.body.appendChild(overlay);
+  });
   document.getElementById('review-subject-select').addEventListener('change', (e) => {
     const child = state.captureDraft?.child || store.getChildById(state.currentChildId);
     populateReviewSubFields(e.target.value, child.current_grade, child.current_semester, undefined, '', '');

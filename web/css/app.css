@@ -2562,6 +2562,11 @@ dialog::backdrop {
 .capture-minimal-wrap {
   max-width: 680px;
   margin: 0 auto;
+  transition: max-width 0.2s var(--ease-apple);
+}
+
+.capture-minimal-wrap:has(#capture-stage-review:not([hidden])) {
+  max-width: 1080px;
 }
 
 .ai-pill-btn {
@@ -2972,42 +2977,190 @@ dialog::backdrop {
   }
 }
 
-.review-thumb-row {
+/* 核对页优化：顶部属性条 + 左题干右原图并排对照 + 错因归纳 */
+.review-props-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 8px 14px;
+  padding: 10px 14px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
-.review-thumb-row img {
-  max-width: 128px;
-  max-height: 76px;
-  object-fit: contain;
-  border-radius: 6px;
+.review-prop-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-prop-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.review-prop-control {
   border: 1px solid var(--border);
-  background: #FFFFFF;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  min-width: 0;
 }
 
-.review-thumb-meta {
+.review-prop-kp .review-prop-control {
+  width: 185px;
+  max-width: 52vw;
+}
+
+.review-recrop-btn {
+  margin-left: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.review-section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 16px 0 8px;
+}
+
+.review-sec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
+  flex-shrink: 0;
+}
+
+.review-sec-hint {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.review-main-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (min-width: 860px) {
+  .review-main-split {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+}
+
+.review-editor-col {
+  min-width: 0;
+}
+
+.review-editor-col .rte-box {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  background: var(--bg-card);
 }
 
-.review-label-row {
+.review-editor-col .rte-editor {
+  flex: 1;
+  min-height: 150px;
+}
+
+.review-orig-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.review-orig-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: 12px;
 }
 
-.review-md-preview {
-  padding: 10px 12px;
+.review-orig-head strong {
+  color: var(--text-main);
+}
+
+.review-orig-head span {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.review-orig-img-wrap {
+  flex: 1;
+  min-height: 136px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-elevated);
+  padding: 8px;
+  overflow: hidden;
+}
+
+.review-orig-img-wrap img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  cursor: zoom-in;
+  border-radius: 4px;
+}
+
+.review-orig-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.review-reason-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.review-reason-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .review-reason-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.review-reason-label {
+  width: 88px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.review-reason-row .select-input,
+.review-reason-row .text-input {
+  flex: 1;
+  background: var(--bg-card);
 }
 
 .review-actions-footer {
@@ -3016,8 +3169,11 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .review-actions-right {

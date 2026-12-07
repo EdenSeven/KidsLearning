@@ -402,56 +402,66 @@
             <div class="card-head">
               <div>
                 <h2 id="review-stage-title">核对与修改识别内容</h2>
-                <p class="card-sub" id="review-stage-sub">AI 已识别完成，确认或修改后即可存入错题本。</p>
+                <p class="card-sub" id="review-stage-sub">以下所有分类、题干和解析均可直接修改，确认后再入库。</p>
               </div>
-              <button type="button" class="btn btn-ghost btn-xs" id="btn-review-back-crop">← 重新框选</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-review-back-crop">← 重新框选</button>
             </div>
 
-            <div class="review-thumb-row" id="review-thumb-row">
-              <img id="review-crop-thumb" alt="已裁剪识别区域缩略图">
-              <div class="review-thumb-meta">
+            <!-- 顶部属性压缩条 -->
+            <div class="review-props-bar">
+              <label class="review-prop-item">
+                <span class="review-prop-label">学科</span>
+                <select id="review-subject-select" class="review-prop-control"></select>
+              </label>
+              <label class="review-prop-item review-prop-kp">
+                <span class="review-prop-label">知识点</span>
+                <input type="text" id="review-kp-input" class="review-prop-control" list="review-kp-datalist" required>
+                <datalist id="review-kp-datalist"></datalist>
+              </label>
+              <label class="review-prop-item">
+                <span class="review-prop-label">难度</span>
+                <select id="review-difficulty-select" class="review-prop-control">
+                  <option value="基础">基础</option>
+                  <option value="中等">中等</option>
+                  <option value="拔高">拔高</option>
+                </select>
+              </label>
+              <div class="review-prop-item">
+                <span class="review-prop-label">裁剪区</span>
                 <span class="compress-badge" id="review-crop-size"></span>
-                <span class="card-sub">入库后自动销毁原图；若题目含几何/函数图，可点右侧补裁配图嵌入题干。</span>
               </div>
-              <button type="button" class="btn btn-secondary btn-xs" id="btn-recrop-diagram">补裁原卷配图</button>
+              <button type="button" class="btn btn-secondary btn-xs review-recrop-btn" id="btn-recrop-diagram">补裁原卷配图</button>
             </div>
 
-            <div class="edit-form-body">
-              <div class="edit-row-3">
-                <label class="form-field">
-                  <span>学科</span>
-                  <select id="review-subject-select" class="select-input"></select>
-                </label>
-                <label class="form-field">
-                  <span>具体知识点（可修改/自填）</span>
-                  <input type="text" id="review-kp-input" class="text-input" list="review-kp-datalist" required>
-                  <datalist id="review-kp-datalist"></datalist>
-                </label>
-                <label class="form-field">
-                  <span>难度</span>
-                  <select id="review-difficulty-select" class="select-input">
-                    <option value="基础">基础</option>
-                    <option value="中等">中等</option>
-                    <option value="拔高">拔高</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="form-field">
-                <span>原题题干（支持公式、函数图与插图）</span>
+            <!-- 主对照区：左题干编辑器 + 右识别原图 -->
+            <div class="review-section-title"><span class="review-sec-dot"></span>原题题干 <span class="review-sec-hint">· 可直接编辑（支持公式、函数图与插图）</span></div>
+            <div class="review-main-split">
+              <div class="review-editor-col">
                 <div id="review-question-editor"></div>
               </div>
-
-              <div class="edit-row-stack">
-                <label class="form-field">
-                  <span>失分错因</span>
-                  <select id="review-reason-select" class="select-input"></select>
-                </label>
-                <label class="form-field">
-                  <span>一句话错因概括（选填）</span>
-                  <input type="text" id="review-wrong-note" class="text-input">
-                </label>
+              <div class="review-orig-panel" id="review-thumb-row">
+                <div class="review-orig-head">
+                  <strong>识别原图</strong>
+                  <span>点击图片可放大</span>
+                </div>
+                <div class="review-orig-img-wrap">
+                  <img id="review-crop-thumb" alt="已裁剪识别区域缩略图" title="点击放大查看原图">
+                </div>
+                <p class="review-orig-note">入库后原图自动销毁 · 含几何 / 函数图可点击上方「补裁原卷配图」</p>
               </div>
+            </div>
+
+            <!-- 错因归纳区 -->
+            <div class="review-section-title"><span class="review-sec-dot"></span>错因归纳</div>
+            <div class="review-reason-grid">
+              <label class="review-reason-row">
+                <span class="review-reason-label">失分错因</span>
+                <select id="review-reason-select" class="select-input"></select>
+              </label>
+              <label class="review-reason-row">
+                <span class="review-reason-label">一句话概括</span>
+                <input type="text" id="review-wrong-note" class="text-input" placeholder="选填：简述本题卡壳或出错原因">
+              </label>
             </div>
 
             <div class="review-actions-footer">
