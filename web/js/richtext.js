@@ -346,7 +346,14 @@ export function createRichEditor({ hostEl, placeholder = '可直接输入或粘�
     });
   });
 
+  const SEP_BEFORE = new Set(['列表', '公式', '清格式']);
   for (const t of tools) {
+    if (SEP_BEFORE.has(t.label)) {
+      const sep = document.createElement('span');
+      sep.className = 'rte-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      toolbar.appendChild(sep);
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `rte-btn ${t.cls || ''}`.trim();

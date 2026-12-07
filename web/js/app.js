@@ -648,12 +648,20 @@ function populateReviewSubFields(subjectId, _grade, _semester, currentKp, _curre
   }
 }
 
+function updateReviewCharCount() {
+  const editorEl = document.querySelector('#review-question-editor .rte-editor');
+  const counter = document.getElementById('review-question-count');
+  if (!editorEl || !counter) return;
+  const count = (editorEl.textContent || '').replace(/\s/g, '').length;
+  counter.textContent = `共 ${count} 字 · 可直接修改`;
+}
+
 function openReviewStage({ croppedInfo, result, child, errorMsg = '' }) {
   state.captureDraft = { croppedInfo, result, child };
 
   document.getElementById('review-crop-thumb').src = croppedInfo.dataUrl;
   document.getElementById('review-crop-size').textContent =
-    `裁剪区 ${croppedInfo.width}×${croppedInfo.height} · ${formatBytes(croppedInfo.compressedBytes)}`;
+    `${croppedInfo.width}×${croppedInfo.height} · ${formatBytes(croppedInfo.compressedBytes)}`;
 
   if (errorMsg) {
     document.getElementById('review-stage-title').textContent = 'AI 识别遇到问题，可手动补充后入库';
@@ -684,6 +692,7 @@ function openReviewStage({ croppedInfo, result, child, errorMsg = '' }) {
   );
 
   reviewEditors.question.setValue(result.question_md || '');
+  updateReviewCharCount();
   document.getElementById('review-wrong-note').value = result.wrong_note || '';
 
   setCaptureStage('review');
@@ -698,6 +707,7 @@ async function submitCropForRecognition() {
     state.cropDiagramMode = false;
     setCaptureStage('review');
     reviewEditors.question.insertHtml(`<p><img class="question-figure-img" src="${cropped.dataUrl}" alt="题目配图"></p><p><br></p>`);
+    updateReviewCharCount();
     return;
   }
 
@@ -2614,8 +2624,9 @@ function bindEvents() {
 
   // 初始化态 3 核对富文本编辑器 & 编辑弹窗富文本编辑器
   reviewEditors = {
-    question: createRichEditor({ hostEl: document.getElementById('review-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 210 })
+    question: createRichEditor({ hostEl: document.getElementById('review-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 170 })
   };
+  document.getElementById('review-question-editor').addEventListener('input', updateReviewCharCount);
 
   editEditors = {
     question: createRichEditor({ hostEl: document.getElementById('edit-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 210 })
@@ -2763,26 +2774,10 @@ function bindEvents() {
     setCaptureStage('crop');
     cropCtrl?.resetDefault();
   });
-  document.getElementById('review-crop-thumb')?.addEventListener('click', (e) => {
-    const src = e.currentTarget.getAttribute('src');
-    if (!src) return;
-    const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.75);display:grid;place-items:center;padding:24px;cursor:zoom-out;';
-    const img = document.createElement('img');
-    img.src = src;
-    img.style.cssText = 'max-width:92vw;max-height:88vh;border-radius:12px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.4);';
-    overlay.appendChild(img);
-    overlay.addEventListener('click', () => overlay.remove());
-    document.body.appendChild(overlay);
-  });
+  // 原图不再展示，review-crop-thumb 节点仅保留给 openReviewStage / 清空流程做兼容
   document.getElementById('review-subject-select').addEventListener('change', (e) => {
     const child = state.captureDraft?.child || store.getChildById(state.currentChildId);
     populateReviewSubFields(e.target.value, child.current_grade, child.current_semester, undefined, '', '');
-  });
-  document.getElementById('btn-review-discard').addEventListener('click', () => {
-    state.captureDraft = null;
-    document.getElementById('review-crop-thumb').removeAttribute('src');
-    setCapturedImage(null);
   });
   document.getElementById('btn-review-save').addEventListener('click', () => saveReviewedCapture(false));
   document.getElementById('btn-review-save-next').addEventListener('click', () => saveReviewedCapture(true));

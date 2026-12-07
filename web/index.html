@@ -433,22 +433,17 @@
               <button type="button" class="btn btn-secondary btn-xs review-recrop-btn" id="btn-recrop-diagram">补裁原卷配图</button>
             </div>
 
-            <!-- 主对照区：左题干编辑器 + 右识别原图 -->
+            <!-- 题目主区：去掉原图对照，题干编辑器占满整行（缩略图节点保留给 JS 兼容） -->
             <div class="review-section-title"><span class="review-sec-dot"></span>原题题干 <span class="review-sec-hint">· 可直接编辑（支持公式、函数图与插图）</span></div>
             <div class="review-main-split">
               <div class="review-editor-col">
                 <div id="review-question-editor"></div>
-              </div>
-              <div class="review-orig-panel" id="review-thumb-row">
-                <div class="review-orig-head">
-                  <strong>识别原图</strong>
-                  <span>点击图片可放大</span>
+                <div class="review-editor-foot">
+                  <span id="review-question-count">共 0 字 · 可直接修改</span>
+                  <span>入库后原图自动销毁 · 含几何 / 函数图可补裁配图</span>
                 </div>
-                <div class="review-orig-img-wrap">
-                  <img id="review-crop-thumb" alt="已裁剪识别区域缩略图" title="点击放大查看原图">
-                </div>
-                <p class="review-orig-note">入库后原图自动销毁 · 含几何 / 函数图可点击上方「补裁原卷配图」</p>
               </div>
+              <img id="review-crop-thumb" class="review-crop-thumb-hidden" alt="已裁剪识别区域缩略图">
             </div>
 
             <!-- 错因归纳区 -->
@@ -465,7 +460,7 @@
             </div>
 
             <div class="review-actions-footer">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-review-discard">放弃</button>
+              <span class="review-footer-hint">确认后自动销毁原图并同步云端</span>
               <div class="review-actions-right">
                 <button type="button" class="btn btn-secondary" id="btn-review-save-next">入库并框选本页下一题</button>
                 <button type="button" class="btn btn-primary" id="btn-review-save">确认入库</button>
