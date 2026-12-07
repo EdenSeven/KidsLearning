@@ -2378,10 +2378,38 @@ function renderPrintPaper() {
 
 // ==================== 主题与事件绑定 ====================
 const THEMES = [
-  { id: 'light', label: '活力蓝', color: '#F6F8FC' },
-  { id: 'warm', label: '暖书房', color: '#FAF7F2' },
-  { id: 'mint', label: '薄荷绿', color: '#F1FBF7' },
-  { id: 'dark', label: '深色护眼', color: '#0F172A' }
+  {
+    id: 'light',
+    emoji: '🚀',
+    label: '活力探索',
+    motto: '攻克每道错题，天天进步',
+    color: '#F6F8FC',
+    svg: '<svg width="24" height="24" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" fill="#EFF6FF"/><path d="M16 6c3.8 2.8 5.8 7 5.8 11.4l-2.6 2.2h-6.4l-2.6-2.2C10.2 13 12.2 8.8 16 6z" fill="#3B7BFF"/><circle cx="16" cy="13.5" r="2.3" fill="#FFF"/><path d="M10.2 16.5L7.5 19l2.7 1.4M21.8 16.5L24.5 19l-2.7 1.4" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 21.5l2 4 2-4" fill="#F59E0B"/></svg>'
+  },
+  {
+    id: 'warm',
+    emoji: '🦉',
+    label: '暖心书房',
+    motto: '猫头鹰陪你认真复盘',
+    color: '#FAF7F2',
+    svg: '<svg width="24" height="24" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" fill="#FEF3C7"/><ellipse cx="16" cy="17.5" rx="8.5" ry="8" fill="#0F766E"/><path d="M9.5 11.5L12 8l2 3M22.5 11.5L20 8l-2 3" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.8" cy="15.5" r="2.8" fill="#FFF" stroke="#F59E0B" stroke-width="1.4"/><circle cx="19.2" cy="15.5" r="2.8" fill="#FFF" stroke="#F59E0B" stroke-width="1.4"/><circle cx="12.8" cy="15.5" r="1.1" fill="#1F2421"/><circle cx="19.2" cy="15.5" r="1.1" fill="#1F2421"/><path d="M14.8 18.5l1.2 1.8 1.2-1.8z" fill="#F59E0B"/></svg>'
+  },
+  {
+    id: 'mint',
+    emoji: '🐸',
+    label: '森系薄荷',
+    motto: '清新护眼，轻松学数学',
+    color: '#F1FBF7',
+    svg: '<svg width="24" height="24" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" fill="#D1FAE5"/><ellipse cx="16" cy="18.5" rx="9" ry="7" fill="#10B981"/><circle cx="12" cy="12" r="3" fill="#10B981"/><circle cx="20" cy="12" r="3" fill="#10B981"/><circle cx="12" cy="12" r="1.5" fill="#FFF"/><circle cx="20" cy="12" r="1.5" fill="#FFF"/><circle cx="12.3" cy="12" r=".8" fill="#0F2922"/><circle cx="20.3" cy="12" r=".8" fill="#0F2922"/><path d="M12.5 19.5c1.8 1.8 5.2 1.8 7 0" stroke="#FFF" stroke-width="1.8" stroke-linecap="round"/></svg>'
+  },
+  {
+    id: 'dark',
+    emoji: '🌙',
+    label: '星空夜读',
+    motto: '柔和暗夜，专注不刺眼',
+    color: '#0F172A',
+    svg: '<svg width="24" height="24" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" fill="#1E293B"/><path d="M19.5 8.5a7.5 7.5 0 1 0 4 11.2 6 6 0 0 1-4-11.2z" fill="#FBBF24"/><path d="M22 10l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.5.8.3-1.7-1.2-1.2 1.6-.2z" fill="#60A5FA"/></svg>'
+  }
 ];
 const VALID_THEMES = THEMES.map((t) => t.id);
 
@@ -2399,13 +2427,15 @@ function renderThemeMenus() {
 
       const dot = document.createElement('span');
       dot.className = `theme-dot theme-dot-${t.id}`;
+      const emoji = document.createElement('span');
+      emoji.textContent = t.emoji;
       const label = document.createElement('span');
       label.textContent = t.label;
       const chk = document.createElement('span');
       chk.className = 'theme-chip-check';
       chk.textContent = '✓';
 
-      btn.append(dot, label, chk);
+      btn.append(dot, emoji, label, chk);
       menu.appendChild(btn);
     }
   });
@@ -2432,7 +2462,16 @@ function applyTheme(theme, persist = true) {
   const dDot = document.getElementById('desktop-theme-dot');
   const dLabel = document.getElementById('desktop-theme-label');
   if (dDot) dDot.className = `theme-dot theme-dot-${next}`;
-  if (dLabel) dLabel.textContent = themeObj.label;
+  if (dLabel) dLabel.textContent = `${themeObj.emoji} ${themeObj.label}`;
+
+  const mascotSvg = document.getElementById('sidebar-mascot-svg');
+  const mascotTitle = document.getElementById('sidebar-mascot-title');
+  const mascotSub = document.getElementById('sidebar-mascot-sub');
+  const captureMascot = document.getElementById('capture-theme-mascot');
+  if (mascotSvg) mascotSvg.innerHTML = themeObj.svg;
+  if (mascotTitle) mascotTitle.textContent = `${themeObj.emoji} ${themeObj.label}`;
+  if (mascotSub) mascotSub.textContent = themeObj.motto;
+  if (captureMascot) captureMascot.innerHTML = themeObj.svg.replace('width="24" height="24"', 'width="38" height="38"');
 
   document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
     const active = btn.dataset.themeChoice === next;
