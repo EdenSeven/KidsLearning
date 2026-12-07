@@ -2765,7 +2765,91 @@ dialog::backdrop {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.crop-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.crop-step-badge {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 13px/1 var(--font-mono);
+}
+
+.crop-toolbar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crop-toolbar-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+
+.crop-toolbar-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.crop-region-badge {
+  margin-left: 2px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.preview-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.crop-tool-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border-radius: 9px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease-apple), border-color 0.14s var(--ease-apple), color 0.14s var(--ease-apple);
+}
+
+.crop-tool-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.crop-tool-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* 识别进行中：裁剪图已提交给 AI，收起大图/框选工具/操作按钮，
@@ -2871,11 +2955,32 @@ dialog::backdrop {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: rgba(2, 6, 23, 0.55);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.crop-hint-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 10px;
-  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.crop-hint-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .crop-img-wrap {
@@ -2906,7 +3011,7 @@ dialog::backdrop {
 .crop-box {
   position: absolute;
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 9999px rgba(3, 7, 18, 0.62), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 9999px rgba(3, 7, 18, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
   cursor: move;
 }
 
@@ -2917,7 +3022,7 @@ dialog::backdrop {
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid #FFFFFF;
-  box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* 把手收进选框内部：overlay 设了 overflow:hidden，骑在框外的部分会被裁掉，
@@ -2930,10 +3035,22 @@ dialog::backdrop {
 .crop-bottom-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin-top: 4px;
+  gap: 12px;
+  margin-top: 0;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.crop-bottom-hint {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
 }
 
 .crop-bottom-actions {
@@ -2942,6 +3059,7 @@ dialog::backdrop {
   gap: 10px;
   align-items: center;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .review-head-actions {
@@ -2953,7 +3071,7 @@ dialog::backdrop {
 
 @media (pointer: coarse) {
   .review-head-actions .btn,
-  .crop-bottom-row .js-capture-exit {
+  .crop-toolbar .js-capture-exit {
     min-height: 44px;
   }
 }
@@ -2972,14 +3090,14 @@ dialog::backdrop {
   font-weight: 600;
   border-radius: 12px;
   background: var(--accent);
-  box-shadow: 0 6px 18px rgba(10, 132, 255, 0.28);
+  box-shadow: var(--accent-glow);
   transition: transform 0.16s var(--ease-apple), box-shadow 0.2s var(--ease-apple), filter 0.18s var(--ease-apple);
 }
 
 #btn-submit-crop:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(10, 132, 255, 0.36);
+  box-shadow: var(--accent-glow);
 }
 
 #btn-submit-crop:active:not(:disabled) {
@@ -2991,11 +3109,33 @@ dialog::backdrop {
   transform: none;
 }
 
-/* 窄屏让主按钮占满一行，更醒目也更易点 */
+/* 窄屏：工具栏先整行降列，主按钮再占满一行 */
+@media (max-width: 640px) {
+  .crop-toolbar {
+    align-items: flex-start;
+  }
+  .crop-toolbar-title {
+    flex: 1 1 100%;
+  }
+  .preview-tools {
+    width: 100%;
+  }
+  .crop-tool-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}
+
 @media (max-width: 520px) {
   #btn-submit-crop {
     width: 100%;
     min-width: 0;
+  }
+  .crop-bottom-hint {
+    flex: 1 1 100%;
+  }
+  .crop-bottom-actions {
+    width: 100%;
   }
 }
 
@@ -4178,7 +4318,7 @@ dialog.modal-dialog::backdrop {
 
 .ai-target-q-list {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -4194,6 +4334,9 @@ dialog.modal-dialog::backdrop {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 10px;

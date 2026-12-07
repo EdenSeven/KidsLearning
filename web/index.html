@@ -38,7 +38,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=71">
+  <link rel="stylesheet" href="./css/app.css?v=74">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -353,15 +353,19 @@
           <!-- 态 2: 框选识别区域 -->
           <div class="card capture-crop-card" id="capture-stage-crop" hidden>
             <div class="crop-toolbar">
-              <div>
-                <strong>框选需要识别的题目区域</strong>
-                <span class="compress-badge" id="crop-region-info" style="margin-left: 8px;"></span>
+              <div class="crop-toolbar-title">
+                <span class="crop-step-badge" aria-hidden="true">2</span>
+                <div class="crop-toolbar-copy">
+                  <strong>框选题目区域</strong>
+                  <span class="crop-toolbar-sub">只框一道题，识别更准；识别后仍可修改</span>
+                </div>
+                <span class="compress-badge crop-region-badge" id="crop-region-info"></span>
               </div>
               <div class="preview-tools">
-                <button type="button" class="btn btn-ghost btn-xs" id="btn-crop-all">全选整图</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="btn-rotate-img">旋转 90°</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-img">重选</button>
-                <button type="button" class="btn btn-ghost btn-xs js-capture-exit">退出录入</button>
+                <button type="button" class="crop-tool-btn" id="btn-crop-all">全选整图</button>
+                <button type="button" class="crop-tool-btn" id="btn-rotate-img">旋转 90°</button>
+                <button type="button" class="crop-tool-btn" id="btn-clear-img">重选</button>
+                <button type="button" class="crop-tool-btn js-capture-exit">退出录入</button>
               </div>
             </div>
 
@@ -378,9 +382,13 @@
                 </div>
               </div>
             </div>
-            <p class="card-sub crop-hint-text" style="margin-top: 8px; text-align: center;">拖动蓝色选框或拖拽四角调整范围；也可在空白处直接拉出新选框。</p>
+            <div class="crop-hint-text">
+              <span class="crop-hint-dot" aria-hidden="true"></span>
+              <span>拖动选框或四角把手调整范围；空白处可直接拉出新选框</span>
+            </div>
 
             <div class="crop-bottom-row">
+              <span class="crop-bottom-hint">框选范围实时显示 · 识别后原题与解析均可修改</span>
               <div class="crop-bottom-actions">
                 <button type="button" class="btn btn-secondary" id="btn-crop-cancel-diagram" hidden>返回核对</button>
                 <button type="button" class="btn btn-primary" id="btn-submit-crop">识别选中区域</button>
@@ -1171,6 +1179,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=71"></script>
+  <script type="module" src="./js/app.js?v=74"></script>
 </body>
 </html>
