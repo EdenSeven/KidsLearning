@@ -328,6 +328,21 @@ class MistakeStore {
       this.db = mergedData;
       if (this.db.ai_config && typeof this.db.ai_config === 'object') {
         this.aiConfig = { ...defaultAiConfig(), ...this.db.ai_config };
+        if (this.syncConfig.role === 'user' && this.aiConfig.mode === 'demo' && this.aiConfig.profiles?.length > 0) {
+          const p = this.aiConfig.profiles[0];
+          const m = (p.models && p.models[0]) || p.textModel || p.visionModel || '';
+          this.aiConfig = {
+            ...this.aiConfig,
+            mode: 'api',
+            activeProfileId: p.id,
+            activeModel: m,
+            preset: p.preset,
+            apiUrl: p.apiUrl,
+            apiKey: p.apiKey,
+            visionModel: m,
+            textModel: m
+          };
+        }
         localStorage.setItem(AI_CFG_KEY, JSON.stringify(this.aiConfig));
       } else if (this.syncConfig.role === 'admin' && !this.db.ai_config && this.aiConfig.profiles?.length > 0) {
         this.db.ai_config = clone(this.aiConfig);
@@ -508,7 +523,7 @@ class MistakeStore {
     }
 
     this.aiConfig = next;
-    this._persistAiConfig();
+    this._persistAiConfig({ skipCloudSync: this.syncConfig.role === 'user' });
     return this.getAiConfig();
   }
 
@@ -593,7 +608,7 @@ class MistakeStore {
       visionModel: chosen,
       textModel: chosen
     };
-    this._persistAiConfig();
+    this._persistAiConfig({ skipCloudSync: this.syncConfig.role === 'user' });
     return this.getAiConfig();
   }
 

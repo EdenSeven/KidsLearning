@@ -498,14 +498,24 @@ function setCaptureStage(stage) {
 
 function populateModelProfileSelect(sel) {
   if (!sel) return;
-  const cfg = store.getAiConfig();
+  let cfg = store.getAiConfig();
+  const isUserRole = document.body.classList.contains('is-user-role') || store.syncConfig?.role === 'user';
+
+  if (isUserRole && cfg.mode === 'demo' && (cfg.profiles || []).length > 0) {
+    const first = cfg.profiles[0];
+    const firstModel = (first.models && first.models[0]) || first.textModel || first.visionModel || '';
+    cfg = store.selectAiModel(first.id, firstModel) || cfg;
+  }
+
   sel.replaceChildren();
 
-  const demoOpt = document.createElement('option');
-  demoOpt.value = 'demo';
-  demoOpt.textContent = '本地演示模式';
-  if (cfg.mode === 'demo') demoOpt.selected = true;
-  sel.appendChild(demoOpt);
+  if (!isUserRole) {
+    const demoOpt = document.createElement('option');
+    demoOpt.value = 'demo';
+    demoOpt.textContent = '本地演示模式';
+    if (cfg.mode === 'demo') demoOpt.selected = true;
+    sel.appendChild(demoOpt);
+  }
 
   if (state.serverAiConfigured || cfg.mode === 'server') {
     const srvOpt = document.createElement('option');
@@ -526,6 +536,15 @@ function populateModelProfileSelect(sel) {
       }
       sel.appendChild(opt);
     }
+  }
+
+  if (isUserRole && sel.options.length === 0) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = '暂无可用模型（请管理员配置）';
+    emptyOpt.disabled = true;
+    emptyOpt.selected = true;
+    sel.appendChild(emptyOpt);
   }
 }
 
@@ -2311,30 +2330,40 @@ function renderPrintPaper() {
 }
 
 // ==================== 主题与事件绑定 ====================
+const VALID_THEMES = ['light', 'warm', 'mint', 'dark'];
+const THEME_META_COLORS = {
+  light: '#F6F8FC',
+  warm: '#FAF7F2',
+  mint: '#F1FBF7',
+  dark: '#0F172A'
+};
+
 function getEffectiveTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (VALID_THEMES.includes(saved)) return saved;
+  } catch {}
   const meta = document.querySelector('meta[name="color-scheme"]');
   return meta?.content === 'dark' ? 'dark' : 'light';
 }
 
 function applyTheme(theme, persist = true) {
-  const next = theme === 'dark' ? 'dark' : 'light';
+  const next = VALID_THEMES.includes(theme) ? theme : 'light';
+  document.documentElement.dataset.theme = next;
   const colorMeta = document.querySelector('meta[name="color-scheme"]');
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-  if (colorMeta) colorMeta.content = next;
-  if (themeColorMeta) themeColorMeta.content = next === 'light' ? '#F5F5F7' : '#000000';
+  if (colorMeta) colorMeta.content = next === 'dark' ? 'dark' : 'light';
+  if (themeColorMeta) themeColorMeta.content = THEME_META_COLORS[next] || '#F6F8FC';
 
-  const label = document.querySelector('.theme-toggle-label');
-  if (label) label.textContent = next === 'light' ? '深色外观' : '浅色外观';
+  document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.themeChoice === next);
+  });
 
   if (persist) {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {}
   }
-}
-
-function toggleTheme() {
-  applyTheme(getEffectiveTheme() === 'light' ? 'dark' : 'light', true);
 }
 
 function bindEvents() {
@@ -3074,12 +3103,26 @@ function bindEvents() {
     }
   });
 
-  // 深色科技 / 浅色护眼主题切换
-  document.getElementById('btn-theme-desktop')?.addEventListener('click', toggleTheme);
-  document.getElementById('btn-theme-mobile')?.addEventListener('click', toggleTheme);
+  // 多主题选择（活力蓝 / 暖书房 / 薄荷绿 / 深色护眼）
+  const mobileThemeMenu = document.getElementById('mobile-theme-menu');
+  document.getElementById('btn-theme-mobile')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (mobileThemeMenu) mobileThemeMenu.hidden = !mobileThemeMenu.hidden;
+  });
+  document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyTheme(btn.dataset.themeChoice, true);
+      if (mobileThemeMenu) mobileThemeMenu.hidden = true;
+    });
+  });
+  document.addEventListener('click', (e) => {
+    if (mobileThemeMenu && !mobileThemeMenu.hidden && !e.target.closest('.mobile-theme-wrap')) {
+      mobileThemeMenu.hidden = true;
+    }
+  });
   window.addEventListener('storage', (e) => {
     if (e.key === THEME_STORAGE_KEY) {
-      applyTheme(e.newValue === 'dark' ? 'dark' : 'light', false);
+      applyTheme(e.newValue || 'light', false);
     }
   });
 }
@@ -3141,10 +3184,14 @@ function applyAuthUi({ authenticated, role, authRequired, aiConfigured }) {
   }
 
   // 若服务端已配置 AI Key 且本机尚未配置自定义模型，自动启用云端托管代理模式
-  if (authenticated && aiConfigured) {
+  if (authenticated) {
     const aiCfg = store.getAiConfig();
-    if (aiCfg.mode === 'demo' && (!aiCfg.profiles || aiCfg.profiles.length === 0)) {
+    if (aiConfigured && aiCfg.mode === 'demo' && (!aiCfg.profiles || aiCfg.profiles.length === 0)) {
       store.saveAiConfig({ mode: 'server' });
+    } else if (role === 'user' && aiCfg.mode === 'demo' && (aiCfg.profiles || []).length > 0) {
+      const first = aiCfg.profiles[0];
+      const firstModel = (first.models && first.models[0]) || first.textModel || first.visionModel || '';
+      store.selectAiModel(first.id, firstModel);
     }
   }
 }

@@ -57,6 +57,14 @@ const FALLBACK_PRESETS = [
     note: '腾讯云混元兼容接口，支持视觉识图与高速推理。'
   },
   {
+    key: 'tokenhub',
+    aliases: ['tokenhub', 'tencentmaas'],
+    label: '腾讯 TokenHub',
+    apiUrl: 'https://tokenhub.tencentmaas.com/v1',
+    models: ['hy4-flash'],
+    note: '腾讯云 MaaS 汇聚接口；hy4-flash 等推理模型会先输出思考链，已自动加大输出预算并支持截断重试。'
+  },
+  {
     key: 'custom',
     aliases: ['custom', 'openai'],
     label: 'OpenAI 兼容',

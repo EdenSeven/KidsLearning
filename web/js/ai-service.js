@@ -50,6 +50,12 @@ export const AI_PRESETS = {
     models: ['hunyuan-vision', 'hunyuan-turbos-latest'],
     note: '腾讯云混元 OpenAI 兼容接口，支持视觉识图（hunyuan-vision）与高速推理（hunyuan-turbos-latest）。'
   },
+  tokenhub: {
+    label: '腾讯 TokenHub（混元 MaaS）',
+    apiUrl: 'https://tokenhub.tencentmaas.com/v1',
+    models: ['hy4-flash'],
+    note: '腾讯云 MaaS 汇聚接口；hy4-flash 等推理模型会先输出思考链，本项目已自动加大输出预算并支持截断重试。模型名以控制台实际可用列表为准。'
+  },
   openai: {
     label: 'OpenAI / 兼容中转站',
     apiUrl: 'https://api.openai.com/v1',
@@ -82,119 +88,128 @@ function extractJsonObject(rawText) {
   }
 }
 
+// 推理模型（混元 hy4-flash、DeepSeek reasoner 等）会先输出 reasoning_content 思考链，再输出正文 content。
+// max_tokens 太小会让它把预算全花在思考上：finish_reason === 'length'、content 为空字符串，
+// 此时即便请求成功也拿不到任何结构化结果。结构化 JSON 任务统一抬高预算，若仍被截断再自动加重试一次。
+const MIN_JSON_OUTPUT_TOKENS = 6000;
+const MAX_OUTPUT_TOKENS = 12000;
+const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
+
 async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, timeoutMs = 60000, allowReasoningFallback = false }) {
   const cfg = store.getAiConfig();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
   const useProxy = cfg.mode === 'server' || (!apiKey && cfg.mode === 'api' && cfg.activeProfileId && store.syncEnabled);
-  let res;
-  if (useProxy) {
-    try {
-      res = await fetch(`${store._apiBase()}/api/ai/chat`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ modelType, messages, jsonMode, maxTokens, temperature: 0.3, ...(cfg.mode === 'api' ? { profileId: cfg.activeProfileId, model } : {}) }),
-        signal: controller.signal
-      });
-    } catch (err) {
-      clearTimeout(timer);
-      if (err?.name === 'AbortError') {
-        throw new Error(`云端模型请求超时（>${Math.round(timeoutMs / 1000)}秒），请稍后重试`);
-      }
-      throw new Error(`云端代理请求失败：${err.message}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  } else {
-    if (!apiUrl || !apiKey || !model) {
-      clearTimeout(timer);
+  const endpoint = `${String(apiUrl || '').replace(/\/+$/, '')}/chat/completions`;
+  const cleanKey = String(apiKey || '').trim();
+  if (!useProxy) {
+    if (!apiUrl || !cleanKey || !model) {
       throw new Error('请先在左侧「大模型配置」填写接口地址、API Key 和模型名称');
     }
-    const endpoint = `${apiUrl.replace(/\/+$/, '')}/chat/completions`;
-    const body = {
-      model,
-      messages,
-      temperature: 0.3,
-      max_tokens: maxTokens
-    };
-    if (jsonMode) {
-      body.response_format = { type: 'json_object' };
-    }
-
-    const cleanKey = String(apiKey || '').trim();
     if (/[^\x00-\xff]/.test(cleanKey)) {
-      clearTimeout(timer);
       throw new Error('API Key 包含中文或全角特殊字符，请检查是否粘贴了多余文字或标点。');
     }
+  }
+  const apiBase = store._apiBase();
+  const hasProxyBase = /^https?:\/\//i.test(apiBase);
+  // max_tokens 只是上限，普通模型不受影响；推理模型需要额外预算才能写完 JSON。
+  let budget = jsonMode ? Math.max(maxTokens, MIN_JSON_OUTPUT_TOKENS) : maxTokens;
 
-    const apiBase = store._apiBase();
-    // 填了外部服务地址就说明已有可用代理：跨域直连注定被 CORS 拦截，直接走代理，
-    // 避免先发一次必失败的预检请求、也避免控制台留下一句裸 CORS 报错。
-    const hasProxyBase = /^https?:\/\//i.test(apiBase);
-    const direct = () => fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cleanKey}`
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-    const viaProxy = () => proxyAiRequest(apiBase, {
-      targetUrl: endpoint, method: 'POST', apiKey: cleanKey, payload: body, signal: controller.signal
-    });
-
+  const sendOnce = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      res = hasProxyBase ? await viaProxy() : await direct();
-    } catch (err) {
-      if (err?.name === 'AbortError') {
-        clearTimeout(timer);
-        throw new Error(`请求超时（>${Math.round(timeoutMs / 1000)}秒），建议在「大模型配置」切换更快的模型（如 mimo-v2.6-flash / qwen-plus）`);
+      if (useProxy) {
+        try {
+          return await fetch(`${store._apiBase()}/api/ai/chat`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ modelType, messages, jsonMode, maxTokens: budget, temperature: 0.3, ...(cfg.mode === 'api' ? { profileId: cfg.activeProfileId, model } : {}) }),
+            signal: controller.signal
+          });
+        } catch (err) {
+          if (err?.name === 'AbortError') {
+            throw new Error(`云端模型请求超时（>${Math.round(timeoutMs / 1000)}秒），请稍后重试`);
+          }
+          throw new Error(`云端代理请求失败：${err.message}`);
+        }
       }
-      if (hasProxyBase) {
-        clearTimeout(timer);
-        throw new Error(`服务端 AI 代理请求失败：${err.message}。${CORS_PROXY_HINT}`);
-      }
-      // 同源部署（_apiBase() === '.'）仍先直连，被 CORS 拦截后回退同源 /api/ai-proxy
+
+      const body = {
+        model,
+        messages,
+        temperature: 0.3,
+        max_tokens: budget,
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
+      };
+      // 填了外部服务地址就说明已有可用代理：跨域直连注定被 CORS 拦截，直接走代理，
+      // 避免先发一次必失败的预检请求、也避免控制台留下一句裸 CORS 报错。
+      const direct = () => fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cleanKey}`
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      const viaProxy = () => proxyAiRequest(apiBase, {
+        targetUrl: endpoint, method: 'POST', apiKey: cleanKey, payload: body, signal: controller.signal
+      });
+
       try {
-        res = await viaProxy();
-      } catch {
-        clearTimeout(timer);
-        throw new Error(CORS_PROXY_HINT);
+        return hasProxyBase ? await viaProxy() : await direct();
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          throw new Error(`请求超时（>${Math.round(timeoutMs / 1000)}秒），建议在「大模型配置」切换更快的模型（如 mimo-v2.6-flash / qwen-plus）`);
+        }
+        if (hasProxyBase) {
+          throw new Error(`服务端 AI 代理请求失败：${err.message}。${CORS_PROXY_HINT}`);
+        }
+        // 同源部署（_apiBase() === '.'）仍先直连，被 CORS 拦截后回退同源 /api/ai-proxy
+        try {
+          return await viaProxy();
+        } catch {
+          throw new Error(CORS_PROXY_HINT);
+        }
       }
     } finally {
       clearTimeout(timer);
     }
+  };
 
-    if (res.status === 401) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const res = await sendOnce();
+    if (!useProxy && res.status === 401) {
       throw new Error(AUTH_HINT);
     }
-    if (hasProxyBase && (res.status === 404 || res.status === 405)) {
+    if (!useProxy && hasProxyBase && (res.status === 404 || res.status === 405)) {
       throw new Error(`服务端未找到 AI 代理接口 /api/ai-proxy（HTTP ${res.status}）。${CORS_PROXY_HINT}`);
     }
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`API 返回错误 (${res.status})：${errText.slice(0, 180)}`);
-  }
-
-  const data = await res.json();
-  const message = data?.choices?.[0]?.message;
-  const content = message?.content;
-  const reasoning = message?.reasoning_content;
-  if (!content) {
-    if (allowReasoningFallback && reasoning) {
-      return reasoning;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`API 返回错误 (${res.status})：${errText.slice(0, 180)}`);
     }
-    if (reasoning) {
-      throw new Error('模型思考过程耗尽了输出长度，未生成正文内容，请重试或切换非思考模型');
+
+    const data = await res.json();
+    const choice = data?.choices?.[0] || {};
+    const message = choice.message;
+    const content = message?.content;
+    const reasoning = message?.reasoning_content;
+    const truncated = choice.finish_reason === 'length';
+
+    // content 有值且不是「JSON 被截断」才算成功；截断的 JSON 解析必然失败，不如直接重试
+    if (content && !(truncated && jsonMode)) return content;
+    // 连通性测试允许直接拿思考链当成功结果，不触发重试
+    if (allowReasoningFallback && reasoning) return reasoning;
+    // 思考链吃光预算 → 自动加大输出上限再试一次
+    if (truncated && budget < MAX_OUTPUT_TOKENS) {
+      budget = Math.min(budget * 2, MAX_OUTPUT_TOKENS);
+      continue;
     }
+    if (reasoning) throw new Error(REASONING_EMPTY_HINT);
     throw new Error('模型返回内容为空');
   }
-  return content;
+  throw new Error('模型返回内容为空');
 }
 
 export async function fetchProviderModels({ apiUrl, apiKey }) {

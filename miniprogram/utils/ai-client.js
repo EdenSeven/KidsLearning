@@ -38,6 +38,13 @@ const AI_PRESETS = {
     models: ['hunyuan-vision', 'hunyuan-turbos-latest'],
     note: '腾讯云混元 OpenAI 兼容接口，支持视觉识图与高速推理。'
   },
+  tokenhub: {
+    key: 'tokenhub',
+    label: '腾讯 TokenHub（混元 MaaS）',
+    apiUrl: 'https://tokenhub.tencentmaas.com/v1',
+    models: ['hy4-flash'],
+    note: '腾讯云 MaaS 汇聚接口；hy4-flash 等推理模型会先输出思考链，本项目已自动加大输出预算并支持截断重试。模型名以控制台实际可用列表为准。'
+  },
   custom: {
     key: 'custom',
     label: 'OpenAI / 兼容中转站',
@@ -88,33 +95,50 @@ async function callAiProxy(payload) {
   return result.data;
 }
 
+// 推理模型（混元 hy4-flash、DeepSeek reasoner 等）先输出 reasoning_content 再输出正文 content。
+// max_tokens 太小时思考链会吃光预算：finish_reason === 'length'、content 为空，请求成功却拿不到结果。
+// 结构化 JSON 任务统一抬高预算，若仍被截断再自动加重试一次（与 Web 端口径一致）。
+const MIN_JSON_OUTPUT_TOKENS = 6000;
+const MAX_OUTPUT_TOKENS = 12000;
+const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
+
 async function callChatCompletion({ apiUrl, apiKey, model, messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
   if (!apiUrl || !apiKey || !model) {
     throw new Error('请先在「家庭与设置」配置大模型 API 地址、API Key 和模型名称');
   }
-  const data = await callAiProxy({
-    action: 'chat',
-    apiUrl: String(apiUrl).trim().replace(/\/+$/, ''),
-    apiKey: String(apiKey).trim(),
-    model: String(model).trim(),
-    messages,
-    maxTokens,
-    jsonMode
-  });
+  // max_tokens 只是上限，普通模型不受影响；推理模型需要额外预算才能写完 JSON。
+  let budget = jsonMode ? Math.max(maxTokens, MIN_JSON_OUTPUT_TOKENS) : maxTokens;
 
-  const message = data && data.choices && data.choices[0] && data.choices[0].message;
-  const content = message && message.content;
-  const reasoning = message && message.reasoning_content;
-  if (!content) {
-    if (allowReasoningFallback && reasoning) {
-      return reasoning;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const data = await callAiProxy({
+      action: 'chat',
+      apiUrl: String(apiUrl).trim().replace(/\/+$/, ''),
+      apiKey: String(apiKey).trim(),
+      model: String(model).trim(),
+      messages,
+      maxTokens: budget,
+      jsonMode
+    });
+
+    const choice = (data && data.choices && data.choices[0]) || {};
+    const message = choice.message;
+    const content = message && message.content;
+    const reasoning = message && message.reasoning_content;
+    const truncated = choice.finish_reason === 'length';
+
+    // content 有值且不是「JSON 被截断」才算成功；截断的 JSON 解析必然失败，不如直接重试
+    if (content && !(truncated && jsonMode)) return content;
+    // 连通性测试允许直接拿思考链当成功结果，不触发重试
+    if (allowReasoningFallback && reasoning) return reasoning;
+    // 思考链吃光预算 → 自动加大输出上限再试一次
+    if (truncated && budget < MAX_OUTPUT_TOKENS) {
+      budget = Math.min(budget * 2, MAX_OUTPUT_TOKENS);
+      continue;
     }
-    if (reasoning) {
-      throw new Error('模型思考过程耗尽了输出长度，未生成正文内容，请重试或切换非思考模型');
-    }
+    if (reasoning) throw new Error(REASONING_EMPTY_HINT);
     throw new Error('模型返回内容为空');
   }
-  return content;
+  throw new Error('模型返回内容为空');
 }
 
 async function getActiveCredentials() {

@@ -72,10 +72,17 @@
       <button type="button" class="icon-close-btn" id="btn-sync-mobile" aria-label="同步云端" title="同步云端" hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/><path d="M16 16h5v5"/></svg>
       </button>
-        <button type="button" class="icon-close-btn theme-toggle-btn" id="btn-theme-mobile" aria-label="切换浅色/深色主题" title="切换浅色/深色主题">
-          <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        </button>
+        <div class="mobile-theme-wrap">
+          <button type="button" class="icon-close-btn theme-toggle-btn" id="btn-theme-mobile" aria-label="选择界面主题" title="选择界面主题">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+          </button>
+          <div class="mobile-theme-menu" id="mobile-theme-menu" hidden>
+            <button type="button" class="theme-chip" data-theme-choice="light"><span class="theme-dot theme-dot-light"></span>活力蓝</button>
+            <button type="button" class="theme-chip" data-theme-choice="warm"><span class="theme-dot theme-dot-warm"></span>暖书房</button>
+            <button type="button" class="theme-chip" data-theme-choice="mint"><span class="theme-dot theme-dot-mint"></span>薄荷绿</button>
+            <button type="button" class="theme-chip" data-theme-choice="dark"><span class="theme-dot theme-dot-dark"></span>深色护眼</button>
+          </div>
+        </div>
         <label class="mobile-child-wrap" aria-label="切换当前孩子">
           <select id="mobile-child-select" class="child-select-compact"></select>
         </label>
@@ -161,13 +168,12 @@
           <button type="button" class="btn btn-ghost btn-xs" id="btn-sync-now" hidden title="从云端同步最新数据">同步</button>
           <button type="button" class="btn btn-ghost btn-xs" id="btn-lock-app" hidden title="锁定退出">锁定</button>
         </div>
-        <button type="button" class="nav-btn theme-toggle-btn" id="btn-theme-desktop" aria-label="切换浅色或深色科技主题">
-          <span class="nav-icon" aria-hidden="true">
-            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          </span>
-          <span class="nav-label theme-toggle-label">切换浅色护眼</span>
-        </button>
+        <div class="theme-picker-desktop" id="theme-picker-desktop" role="group" aria-label="界面主题">
+          <button type="button" class="theme-chip" data-theme-choice="light"><span class="theme-dot theme-dot-light"></span>活力蓝</button>
+          <button type="button" class="theme-chip" data-theme-choice="warm"><span class="theme-dot theme-dot-warm"></span>暖书房</button>
+          <button type="button" class="theme-chip" data-theme-choice="mint"><span class="theme-dot theme-dot-mint"></span>薄荷绿</button>
+          <button type="button" class="theme-chip" data-theme-choice="dark"><span class="theme-dot theme-dot-dark"></span>深色</button>
+        </div>
       </div>
 
       <!-- 手机端底部 5 格导航 -->
@@ -1076,6 +1082,7 @@
             <button type="button" class="chip-btn" data-preset="ark">火山引擎（豆包）</button>
             <button type="button" class="chip-btn" data-preset="xiaomi">小米 MiMo</button>
             <button type="button" class="chip-btn" data-preset="hunyuan">腾讯混元</button>
+            <button type="button" class="chip-btn" data-preset="tokenhub">腾讯 TokenHub</button>
             <button type="button" class="chip-btn" data-preset="openai">OpenAI / 兼容站</button>
           </div>
           <p class="card-sub" id="ai-preset-note" style="margin-top: 4px;"></p>

@@ -89,6 +89,50 @@
   --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
+:root[data-theme="warm"] {
+  --bg-canvas: #FAF7F2;
+  --bg-aurora: radial-gradient(920px 440px at 10% -4%, rgba(217, 119, 6, 0.09), transparent 60%), radial-gradient(760px 380px at 92% 0%, rgba(15, 118, 110, 0.08), transparent 60%);
+  --bg-sidebar: rgba(255, 253, 249, 0.90);
+  --bg-card: #FFFFFF;
+  --bg-card-solid: #FFFFFF;
+  --bg-elevated: #F4EFE6;
+  --bg-subtle: #E7DFD3;
+  --bg-hover: rgba(15, 118, 110, 0.07);
+  --bg-glass-nav: rgba(255, 253, 249, 0.92);
+  --border: rgba(120, 90, 50, 0.10);
+  --border-strong: rgba(120, 90, 50, 0.22);
+  --text-main: #1F2421;
+  --text-body: #3A3F3B;
+  --text-muted: #6B706B;
+  --accent: #0F766E;
+  --accent-blue: #0D9488;
+  --accent-grad: linear-gradient(135deg, #14B8A6 0%, #0F766E 100%);
+  --accent-soft: rgba(15, 118, 110, 0.11);
+  --accent-glow: 0 6px 16px rgba(15, 118, 110, 0.24);
+}
+
+:root[data-theme="mint"] {
+  --bg-canvas: #F1FBF7;
+  --bg-aurora: radial-gradient(920px 440px at 12% -4%, rgba(16, 185, 129, 0.11), transparent 60%), radial-gradient(760px 380px at 90% 2%, rgba(56, 189, 248, 0.09), transparent 60%);
+  --bg-sidebar: rgba(255, 255, 255, 0.90);
+  --bg-card: #FFFFFF;
+  --bg-card-solid: #FFFFFF;
+  --bg-elevated: #E6F7F0;
+  --bg-subtle: #D1F0E3;
+  --bg-hover: rgba(16, 185, 129, 0.08);
+  --bg-glass-nav: rgba(255, 255, 255, 0.92);
+  --border: rgba(16, 185, 129, 0.12);
+  --border-strong: rgba(16, 185, 129, 0.26);
+  --text-main: #0F2922;
+  --text-body: #25463D;
+  --text-muted: #54756B;
+  --accent: #059669;
+  --accent-blue: #059669;
+  --accent-grad: linear-gradient(135deg, #34D399 0%, #059669 100%);
+  --accent-soft: rgba(5, 150, 105, 0.11);
+  --accent-glow: 0 6px 16px rgba(5, 150, 105, 0.24);
+}
+
 /* 主题切换图标显示切换（纯 CSS 驱动，无闪屏） */
 .icon-moon { display: none; }
 .icon-sun { display: inline-block; }
@@ -4385,12 +4429,81 @@ dialog.modal-dialog::backdrop {
   flex-shrink: 0;
 }
 
-/* 普通口令角色：仅隐藏系统配置管理入口；错题的录入 / 编辑 / 删除权限与管理员一致 */
+/* 普通口令角色：仅隐藏系统配置管理入口与本地演示配置入口；错题的录入 / 编辑 / 删除权限与管理员一致 */
 body.is-user-role .nav-group-secondary,
 body.is-user-role .m-nav-btn[data-manage-entry="true"],
-body.is-user-role .mobile-manage-subnav {
+body.is-user-role .mobile-manage-subnav,
+body.is-user-role #btn-goto-ai-config {
   display: none !important;
 }
+
+/* ==================== 多主题选择器 ==================== */
+.theme-picker-desktop {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mobile-theme-wrap {
+  position: relative;
+}
+
+.mobile-theme-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 132px;
+  padding: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-body);
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.theme-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
+.theme-chip.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+
+.theme-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.theme-dot-light { background: linear-gradient(135deg, #4F8CFF, #F6F8FC); }
+.theme-dot-warm { background: linear-gradient(135deg, #0F766E, #FAF7F2); }
+.theme-dot-mint { background: linear-gradient(135deg, #10B981, #F1FBF7); }
+.theme-dot-dark { background: linear-gradient(135deg, #0F172A, #60A5FA); }
 
 /* 大模型配置页：静态部署（GitHub Pages 等）的 CORS 说明 */
 .ai-cors-note {
