@@ -1,9 +1,13 @@
-const CACHE_NAME = 'kids-mistakes-v63';
+const CACHE_NAME = 'kids-mistakes-v64';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './assets/themes/theme-light.png',
+  './assets/themes/theme-warm.png',
+  './assets/themes/theme-mint.png',
+  './assets/themes/theme-dark.png',
   './js/seed-data.js',
   './js/store.js',
   './js/markdown.js',

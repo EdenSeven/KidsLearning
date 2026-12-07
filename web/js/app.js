@@ -2464,13 +2464,7 @@ function applyTheme(theme, persist = true) {
   if (dDot) dDot.className = `theme-dot theme-dot-${next}`;
   if (dLabel) dLabel.textContent = `${themeObj.emoji} ${themeObj.label}`;
 
-  const mascotSvg = document.getElementById('sidebar-mascot-svg');
-  const mascotTitle = document.getElementById('sidebar-mascot-title');
-  const mascotSub = document.getElementById('sidebar-mascot-sub');
   const captureMascot = document.getElementById('capture-theme-mascot');
-  if (mascotSvg) mascotSvg.innerHTML = themeObj.svg;
-  if (mascotTitle) mascotTitle.textContent = `${themeObj.emoji} ${themeObj.label}`;
-  if (mascotSub) mascotSub.textContent = themeObj.motto;
   if (captureMascot) captureMascot.innerHTML = themeObj.svg.replace('width="24" height="24"', 'width="38" height="38"');
 
   document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
