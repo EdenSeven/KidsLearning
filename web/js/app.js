@@ -37,7 +37,6 @@ const PAGE_TITLES = {
   mistakes: '错题本',
   analytics: 'AI 诊断',
   reports: '学情报表',
-  practice: '举一反三',
   children: '孩子管理',
   'ai-config': '大模型配置',
   settings: '系统设置',
@@ -287,6 +286,7 @@ function switchPage(pageName) {
 
   Object.keys(PAGE_TITLES).forEach((name) => {
     const view = document.getElementById(`page-${name}`);
+    if (!view) return;
     const isCurrent = name === pageName;
     view.hidden = !isCurrent;
     view.classList.toggle('is-active', isCurrent);
