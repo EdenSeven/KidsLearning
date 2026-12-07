@@ -874,9 +874,12 @@ export async function askMistakeTutor({ mistake, promptType = 'custom', customQu
 }
 
 /**
- * 5. 组卷拍照 AI 批改：对照原卷题干与参考答案逐题判断对错
+ * 5. 组卷拍照 AI 批改：支持多页试卷照片，对照原卷题干与参考答案逐题判断对错
  */
-export async function gradePaperImage({ imageDataUrl, paperTitle, questions = [] }) {
+export async function gradePaperImage({ imageDataUrl, imageDataUrls, paperTitle, questions = [] }) {
+  const images = Array.isArray(imageDataUrls) && imageDataUrls.length > 0
+    ? imageDataUrls
+    : (imageDataUrl ? [imageDataUrl] : []);
   const cfg = store.getAiConfig();
   if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(1000);
@@ -885,7 +888,7 @@ export async function gradePaperImage({ imageDataUrl, paperTitle, questions = []
         index: idx + 1,
         mistake_id: q.mistake_id,
         is_correct: idx % 2 === 0,
-        student_answer: idx % 2 === 0 ? '演示识别：作答正确' : '演示识别：答案有偏差',
+        student_answer: idx % 2 === 0 ? `演示识别（共${images.length}页）：作答正确` : `演示识别（共${images.length}页）：答案有偏差`,
         ai_comment: idx % 2 === 0 ? '步骤清晰，结果正确' : '思路偏差，建议再核对一次条件'
       }))
     };
@@ -895,8 +898,8 @@ export async function gradePaperImage({ imageDataUrl, paperTitle, questions = []
     .map((q, idx) => `第 ${idx + 1} 题（ID: ${q.mistake_id}）：\n题干：${q.question}\n参考答案/解析：${q.answer || '请自行根据题干判断'}`)
     .join('\n\n');
 
-  const prompt = `你是一名耐心的中小学阅卷老师。家长打印了试卷「${paperTitle || '错题巩固练习卷'}」，孩子在纸上写完后拍照上传。
-请仔细辨认图片中孩子每道题的作答过程与最终答案，对照下方参考题目与答案，逐题判断对错。
+  const prompt = `你是一名耐心的中小学阅卷老师。家长打印了试卷「${paperTitle || '错题巩固练习卷'}」，孩子在纸上写完后共拍摄上传了 ${images.length} 页作答照片。
+请综合全部 ${images.length} 页照片，仔细辨认孩子每道题的作答过程与最终答案，对照下方参考题目与答案，逐题判断对错。
 
 【本卷题目与参考答案】
 ${refList}
@@ -913,7 +916,7 @@ ${refList}
     }
   ]
 }
-注意：如果图片中某道题空白未作答或明显算错，is_correct 为 false；若无法辨认，也先给 false 并注明“未看清，请家长核对”。`;
+注意：如果所有页面中某道题空白未作答或明显算错，is_correct 为 false；若无法辨认，也先给 false 并注明“未看清，请家长核对”。`;
 
   const raw = await callOpenAICompatible({
     apiUrl: cfg.apiUrl,
@@ -928,7 +931,7 @@ ${refList}
         role: 'user',
         content: [
           { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: imageDataUrl } }
+          ...images.map((url) => ({ type: 'image_url', image_url: { url } }))
         ]
       }
     ]
