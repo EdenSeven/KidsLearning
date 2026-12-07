@@ -38,7 +38,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=81">
+  <link rel="stylesheet" href="./css/app.css?v=84">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -724,60 +724,111 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
               返回列表
             </button>
-            <button type="button" class="btn btn-secondary btn-sm btn-focus-toggle" id="btn-toggle-focus" aria-pressed="false">
-              专注重做模式
-            </button>
+            <div class="detail-topbar-actions">
+              <button type="button" class="btn btn-secondary btn-sm btn-focus-toggle" id="btn-toggle-focus" aria-pressed="false">
+                🎯 专注重做模式
+              </button>
+              <div class="detail-more-wrap">
+                <button type="button" class="btn btn-secondary btn-sm detail-more-btn" id="btn-detail-more" aria-expanded="false" aria-haspopup="menu" aria-label="更多管理操作" title="家长管理选项">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zM12 10a2 2 0 11-4 0 2 2 0 014 0zM16 12a2 2 0 100-4 2 2 0 000 4z"/></svg>
+                </button>
+                <div id="detail-more-dropdown" class="detail-more-dropdown" role="menu" hidden>
+                  <div class="detail-more-label">家长管理选项</div>
+                  <button type="button" class="detail-more-item" id="btn-edit-mistake" role="menuitem">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    <span>编辑分类与内容</span>
+                  </button>
+                  <button type="button" class="detail-more-item is-danger" id="btn-delete-mistake" role="menuitem">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    <span>删除错题</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <header class="page-header detail-page-header">
-            <div class="detail-header-meta">
-              <h1 id="detail-dialog-title">错题详情</h1>
-              <div class="detail-meta-line" id="detail-badges"></div>
+            <div class="detail-header-row">
+              <div class="detail-header-meta">
+                <h1 id="detail-dialog-title">错题详情</h1>
+                <div class="detail-tags-row" id="detail-badges"></div>
+              </div>
+              <div class="detail-mastery-badge" id="detail-mastery-badge"></div>
             </div>
           </header>
 
-          <div class="card detail-page-card">
-            <div class="underline-tabs detail-tabs-bar" id="detail-tabs-bar" role="tablist">
-              <button type="button" class="u-tab is-active" data-detail-tab="analysis" role="tab" aria-selected="true">原题与解析</button>
-              <button type="button" class="u-tab" data-detail-tab="variant" role="tab" aria-selected="false">举一反三</button>
-              <button type="button" class="u-tab" data-detail-tab="ai" role="tab" aria-selected="false">AI 辅导</button>
+          <div id="detail-focus-banner" class="detail-focus-banner" hidden>
+            <div class="detail-focus-banner-text">
+              <span>🧘</span>
+              <span><strong>专注重做模式已开启</strong>：右侧解析已隐藏，请先独立审题并在下方草稿板演算。</span>
             </div>
+            <button type="button" class="detail-focus-exit-link" id="btn-exit-focus-banner">退出专注</button>
+          </div>
 
-            <section id="detail-block-question" class="detail-block block-question" aria-labelledby="sec-question-heading">
-              <div class="block-label-row">
-                <h2 id="sec-question-heading">原题重现</h2>
-                <span class="focus-only-tip">已隐藏解析与答案</span>
-              </div>
-              <div id="detail-question-md" class="md-content"></div>
-            </section>
-
-            <section id="scratchpad-section" class="detail-block block-scratchpad" hidden aria-labelledby="sec-scratch-heading">
-              <div class="scratch-toolbar">
-                <h2 id="sec-scratch-heading">草稿演算板</h2>
-                <div class="scratch-controls">
-                  <button type="button" class="btn btn-ghost btn-xs is-active" data-pen="pen">主笔</button>
-                  <button type="button" class="btn btn-ghost btn-xs" data-pen="red">红笔</button>
-                  <button type="button" class="btn btn-ghost btn-xs" data-pen="eraser">橡皮</button>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-scratch">清空</button>
+          <div class="detail-workspace">
+            <!-- 左侧栏：原题重现与草稿演算（切换右侧 Tab 时始终常驻） -->
+            <section id="detail-left-col" class="card detail-panel detail-left-panel" aria-labelledby="sec-question-heading">
+              <div id="detail-block-question" class="detail-block block-question">
+                <div class="detail-section-head">
+                  <div class="detail-section-title">
+                    <span class="detail-accent-bar" aria-hidden="true"></span>
+                    <h2 id="sec-question-heading">原题重现</h2>
+                  </div>
+                  <div class="detail-question-tools">
+                    <span id="detail-table-mark-hint" class="detail-table-hint" hidden>💡 点击表格数字可高亮标记</span>
+                    <span id="detail-marked-counter" class="detail-marked-counter" hidden>已标记 <strong id="detail-marked-num">0</strong> 项</span>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-toggle-scratch">✏️ 草稿板</button>
+                  </div>
                 </div>
+                <div id="detail-question-md" class="md-content"></div>
               </div>
-              <div class="scratch-canvas-wrap">
-                <canvas id="scratchpad-canvas" width="760" height="280"></canvas>
-              </div>
+
+              <section id="scratchpad-section" class="detail-block block-scratchpad" hidden aria-labelledby="sec-scratch-heading">
+                <div class="scratch-toolbar">
+                  <h2 id="sec-scratch-heading">草稿演算板</h2>
+                  <div class="scratch-controls">
+                    <button type="button" class="btn btn-ghost btn-xs is-active" data-pen="pen">主笔</button>
+                    <button type="button" class="btn btn-ghost btn-xs" data-pen="red">红笔</button>
+                    <button type="button" class="btn btn-ghost btn-xs" data-pen="eraser">橡皮</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-scratch">清空</button>
+                  </div>
+                </div>
+                <div class="scratch-canvas-wrap">
+                  <canvas id="scratchpad-canvas" width="760" height="280"></canvas>
+                </div>
+              </section>
             </section>
 
-            <div id="detail-nonfocus-sections">
-              <div id="detail-panel-analysis">
-                <details id="details-analysis" class="detail-accordion" open>
-                  <summary class="accordion-summary">错因点拨与正确解答</summary>
-                  <div class="accordion-body">
-                    <div id="detail-wrong-note" class="wrong-note-banner"></div>
+            <!-- 右侧栏：错因与解析 / 举一反三 / AI 辅导 -->
+            <aside id="detail-right-col" class="card detail-panel detail-right-panel">
+              <div class="underline-tabs detail-tabs-bar" id="detail-tabs-bar" role="tablist">
+                <button type="button" class="u-tab is-active" data-detail-tab="analysis" role="tab" aria-selected="true">错因与解析</button>
+                <button type="button" class="u-tab" data-detail-tab="variant" role="tab" aria-selected="false">举一反三</button>
+                <button type="button" class="u-tab" data-detail-tab="ai" role="tab" aria-selected="false">AI 辅导</button>
+              </div>
+
+              <div id="detail-panel-analysis" class="detail-tab-panel">
+                <div id="detail-wrong-note" class="wrong-note-card"></div>
+
+                <div id="detail-spoiler-box" class="detail-spoiler-box">
+                  <div id="detail-spoiler-overlay" class="detail-spoiler-overlay">
+                    <div class="detail-spoiler-icon" aria-hidden="true">🔒</div>
+                    <p class="detail-spoiler-title">解析已隐藏，先在左侧自己算一算吧</p>
+                    <p class="detail-spoiler-sub">独立思考后再对照，记忆效果更好</p>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-unlock-analysis">🔓 点击解锁提示与标准步骤</button>
+                  </div>
+
+                  <div id="detail-analysis-content" class="detail-analysis-content is-locked">
+                    <div class="detail-analysis-head">
+                      <h3>📝 错因点拨与标准解答</h3>
+                      <button type="button" class="detail-relock-btn" id="btn-lock-analysis">重新遮罩</button>
+                    </div>
                     <div id="detail-analysis-md" class="md-content"></div>
                   </div>
-                </details>
+                </div>
               </div>
 
-              <div id="detail-panel-variant" hidden>
+              <div id="detail-panel-variant" class="detail-tab-panel" hidden>
                 <section class="detail-block block-variant" aria-labelledby="sec-variant-heading">
                   <div class="block-label-row">
                     <h2 id="sec-variant-heading">同类变式题</h2>
@@ -787,7 +838,7 @@
                       <button type="button" class="btn btn-ghost btn-xs" data-gen-variant="拔高拓展">AI 出拔高题</button>
                     </div>
                   </div>
-                  <div id="detail-variant-q-md" class="md-content"></div>
+                  <div id="detail-variant-q-md" class="md-content detail-variant-q"></div>
 
                   <details id="details-variant-answer" class="detail-accordion answer-accordion">
                     <summary class="accordion-summary">查看参考答案与点拨</summary>
@@ -798,36 +849,33 @@
                 </section>
               </div>
 
-              <div id="detail-panel-ai" hidden>
-                <!-- 单题 AI 辅助区 -->
-                <section class="detail-block detail-ai-helper" aria-labelledby="sec-ai-helper-heading">
-                  <div class="block-label-row">
-                    <h2 id="sec-ai-helper-heading">AI 辅导助手</h2>
-                    <div class="variant-gen-actions">
-                      <button type="button" class="btn btn-secondary btn-xs" id="btn-ai-parent-script">生成家长讲题话术</button>
-                      <button type="button" class="btn btn-secondary btn-xs" id="btn-ai-simple-explain">生活比喻讲一遍</button>
-                    </div>
-                  </div>
-                  <form id="form-ai-ask" class="inline-add-form" style="margin-top: 8px;">
-                    <input type="text" id="input-ai-ask" class="text-input" placeholder="追问 AI，如：孩子不理解为什么要加 1 份，怎么引导？" required>
-                    <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-ask-submit">问 AI</button>
-                  </form>
-                  <div id="detail-ai-reply-box" class="ai-reply-box" hidden>
-                    <div id="detail-ai-reply-md" class="md-content"></div>
-                  </div>
-                </section>
-              </div>
-            </div>
+              <div id="detail-panel-ai" class="detail-tab-panel detail-ai-panel" hidden>
+                <div id="detail-ai-chat-box" class="detail-ai-chat-box" aria-live="polite"></div>
 
-            <footer class="detail-page-footer">
-              <div class="footer-left-actions">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-mistake">编辑分类与内容</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-review">练过 +1</button>
-                <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-mistake">删除</button>
+                <div class="detail-ai-input-dock">
+                  <div class="detail-ai-quick-row">
+                    <button type="button" class="detail-ai-pill" id="btn-ai-parent-script">🗣️ 家长讲题话术</button>
+                    <button type="button" class="detail-ai-pill" id="btn-ai-simple-explain">🎈 生活比喻讲一遍</button>
+                  </div>
+                  <form id="form-ai-ask" class="inline-add-form">
+                    <input type="text" id="input-ai-ask" class="text-input" placeholder="追问 AI，如：孩子不理解为什么要加 1 份，怎么引导？" required>
+                    <button type="submit" class="btn btn-primary btn-sm" id="btn-ai-ask-submit">发送</button>
+                  </form>
+                </div>
               </div>
-              <button type="button" class="btn btn-primary" id="btn-toggle-status">标记为已攻克</button>
-            </footer>
+            </aside>
           </div>
+
+          <footer class="detail-sticky-footer">
+            <div class="detail-sticky-footer-inner">
+              <button type="button" class="btn btn-secondary detail-footer-btn" id="btn-not-mastered">
+                🔄 仍未掌握<span class="hide-sm-inline">（练过 +1）</span>
+              </button>
+              <button type="button" class="btn btn-primary detail-footer-btn" id="btn-toggle-status">
+                ✓ 本次做对，熟练度 +1
+              </button>
+            </div>
+          </footer>
         </div>
       </section>
     </main>
@@ -1180,6 +1228,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=81"></script>
+  <script type="module" src="./js/app.js?v=84"></script>
 </body>
 </html>

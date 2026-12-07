@@ -92,7 +92,10 @@ const state = {
   currentDetailId: null,
   detailReturnPage: 'mistakes',
   focusMode: false,
-  detailTab: 'analysis'
+  detailTab: 'analysis',
+  detailAnalysisUnlocked: false,
+  detailScratchOpen: false,
+  detailAiMessages: []
 };
 
 let scratchpadCtrl = null;
@@ -2232,12 +2235,88 @@ function renderManageKpAndReasons() {
 }
 
 // ==================== 错题详情、专注重做与单题 AI 助手 ====================
+function syncDetailSpoilerView() {
+  const overlay = document.getElementById('detail-spoiler-overlay');
+  const content = document.getElementById('detail-analysis-content');
+  if (!overlay || !content) return;
+  overlay.classList.toggle('is-unlocked', state.detailAnalysisUnlocked);
+  content.classList.toggle('is-locked', !state.detailAnalysisUnlocked);
+}
+
+function renderDetailAiChat(mistake) {
+  const box = document.getElementById('detail-ai-chat-box');
+  if (!box) return;
+  box.replaceChildren();
+
+  if (!state.detailAiMessages.length && mistake) {
+    const kp = mistake.knowledge_point || '这道题';
+    const noteHint = mistake.wrong_note ? `上次错因提示：「${mistake.wrong_note}」。` : '';
+    state.detailAiMessages.push({
+      role: 'ai',
+      md: `你好呀！我是你的 AI 辅导小助教。我们先一起看 **${kp}** 这道题。${noteHint}你可以先在左侧独立读题，有卡住的地方随时点下方快捷按钮或直接向我提问！`
+    });
+  }
+
+  state.detailAiMessages.forEach((msg) => {
+    const row = document.createElement('div');
+    row.className = `ai-chat-msg ${msg.role === 'user' ? 'is-user' : 'is-ai'}`;
+    if (msg.role !== 'user') {
+      const avatar = document.createElement('div');
+      avatar.className = 'ai-chat-avatar';
+      avatar.textContent = 'AI';
+      row.appendChild(avatar);
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'ai-chat-bubble md-content';
+    if (msg.role === 'user') {
+      bubble.textContent = msg.md;
+    } else {
+      renderRichContent(bubble, msg.md);
+    }
+    row.appendChild(bubble);
+    box.appendChild(row);
+  });
+
+  box.scrollTop = box.scrollHeight;
+}
+
+function enhanceDetailQuestionTables() {
+  const container = document.getElementById('detail-question-md');
+  const hint = document.getElementById('detail-table-mark-hint');
+  const counter = document.getElementById('detail-marked-counter');
+  const numEl = document.getElementById('detail-marked-num');
+  if (!container) return;
+
+  const cells = container.querySelectorAll('table tbody td');
+  if (hint) hint.hidden = cells.length === 0;
+  if (counter) counter.hidden = true;
+  if (numEl) numEl.textContent = '0';
+
+  cells.forEach((td) => {
+    td.classList.add('detail-table-cell-interactive');
+    td.title = '点击高亮/取消标记';
+    td.addEventListener('click', () => {
+      td.classList.toggle('detail-table-cell-marked');
+      const count = container.querySelectorAll('.detail-table-cell-marked').length;
+      if (counter && numEl) {
+        counter.hidden = count === 0;
+        numEl.textContent = String(count);
+      }
+    });
+  });
+}
+
 function syncDetailTabView() {
   const focus = state.focusMode;
-  document.getElementById('detail-tabs-bar').hidden = focus;
-  document.getElementById('scratchpad-section').hidden = !focus;
-  document.getElementById('detail-nonfocus-sections').hidden = focus;
-  document.getElementById('detail-block-question').hidden = !focus && state.detailTab !== 'analysis';
+  const focusBanner = document.getElementById('detail-focus-banner');
+  if (focusBanner) focusBanner.hidden = !focus;
+
+  const scratchBtn = document.getElementById('btn-toggle-scratch');
+  if (scratchBtn) {
+    scratchBtn.hidden = focus;
+    scratchBtn.classList.toggle('is-active', state.detailScratchOpen);
+  }
+  document.getElementById('scratchpad-section').hidden = !(focus || state.detailScratchOpen);
 
   document.getElementById('detail-panel-analysis').hidden = state.detailTab !== 'analysis';
   document.getElementById('detail-panel-variant').hidden = state.detailTab !== 'variant';
@@ -2261,32 +2340,84 @@ function renderDetailView(mistakeId) {
   const shell = document.getElementById('detail-shell');
   shell.classList.toggle('is-focus-mode', state.focusMode);
   document.getElementById('btn-toggle-focus').setAttribute('aria-pressed', String(state.focusMode));
-  document.getElementById('btn-toggle-focus').textContent = state.focusMode ? '退出专注重做' : '专注重做模式';
+  document.getElementById('btn-toggle-focus').textContent = state.focusMode ? '退出专注模式' : '🎯 专注重做模式';
   syncDetailTabView();
+  syncDetailSpoilerView();
 
   const subject = store.getSubjectById(m.subject_id);
   document.getElementById('detail-dialog-title').textContent = `${subject?.name || ''} · ${m.knowledge_point || '综合知识点'}`;
-  const badgeParts = [
-    `${m.grade_snapshot}${m.semester_snapshot}`,
-    m.error_reason,
-    m.difficulty || '中等',
-    `已练 ${m.review_count || 0} 次`
-  ];
+
+  const badgesEl = document.getElementById('detail-badges');
+  badgesEl.replaceChildren();
   if (Array.isArray(m.stuck_tags) && m.stuck_tags.length > 0) {
-    badgeParts.push(`卡点：${m.stuck_tags.join(' / ')}`);
+    const stuckChip = document.createElement('span');
+    stuckChip.className = 'detail-tag-chip detail-tag-stuck';
+    stuckChip.textContent = `🎯 卡点：${m.stuck_tags.join(' / ')}`;
+    badgesEl.appendChild(stuckChip);
   }
-  document.getElementById('detail-badges').textContent = badgeParts.join(' · ');
+  [m.error_reason, `${m.grade_snapshot || ''}${m.semester_snapshot || ''}`, m.difficulty || '中等']
+    .filter(Boolean)
+    .forEach((label) => {
+      const chip = document.createElement('span');
+      chip.className = 'detail-tag-chip';
+      chip.textContent = label;
+      badgesEl.appendChild(chip);
+    });
+
+  const masteryBadge = document.getElementById('detail-mastery-badge');
+  if (masteryBadge) {
+    const streak = Number(m.correct_streak || 0);
+    const reviews = Number(m.review_count || 0);
+    let pillClass = 'detail-mastery-pill';
+    let pillText = '待巩固 0/2';
+    if (m.status === 'mastered') {
+      pillClass += ' is-mastered';
+      pillText = '🏆 已攻克';
+    } else if (streak >= 1) {
+      pillClass += ' is-consolidating';
+      pillText = `巩固中 ${streak}/2`;
+    }
+    masteryBadge.replaceChildren();
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = '掌握度';
+    const pillSpan = document.createElement('span');
+    pillSpan.className = pillClass;
+    pillSpan.textContent = pillText;
+    const revSpan = document.createElement('span');
+    revSpan.textContent = `(已复习 ${reviews} 次)`;
+    masteryBadge.append(labelSpan, pillSpan, revSpan);
+  }
 
   renderRichContent(document.getElementById('detail-question-md'), m.question_md);
-  document.getElementById('detail-wrong-note').textContent = `错因：${m.wrong_note || '暂无备注'}`;
+  enhanceDetailQuestionTables();
+
+  const wrongNoteEl = document.getElementById('detail-wrong-note');
+  wrongNoteEl.replaceChildren();
+  const noteTitle = document.createElement('div');
+  noteTitle.className = 'wrong-note-card-title';
+  noteTitle.textContent = '⚠️ 历史错因回顾';
+  const noteBody = document.createElement('div');
+  noteBody.textContent = m.wrong_note || '暂无备注（可在右上角「⋯」中编辑补充错因）';
+  wrongNoteEl.append(noteTitle, noteBody);
+
   renderRichContent(document.getElementById('detail-analysis-md'), m.analysis_md);
-  renderRichContent(document.getElementById('detail-variant-q-md'), m.variant_question_md || '暂无变式题');
+  renderRichContent(document.getElementById('detail-variant-q-md'), m.variant_question_md || '暂无变式题，点击上方按钮让 AI 出一道同类型题吧');
   const ansDetails = document.getElementById('details-variant-answer');
   ansDetails.hidden = !m.variant_answer_md;
   renderRichContent(document.getElementById('detail-variant-a-md'), m.variant_answer_md || '');
 
+  renderDetailAiChat(m);
+
   const statusBtn = document.getElementById('btn-toggle-status');
-  statusBtn.textContent = m.status === 'pending' ? '标记为已攻克' : '移回待攻克';
+  const streak = Number(m.correct_streak || 0);
+  statusBtn.classList.toggle('is-mastered-done', m.status === 'mastered');
+  if (m.status === 'mastered') {
+    statusBtn.textContent = '🏆 已攻克（点击移回待攻克）';
+  } else if (streak >= 1) {
+    statusBtn.textContent = `✓ 再对 1 次即可攻克 (${streak}/2)`;
+  } else {
+    statusBtn.textContent = '✓ 本次做对，熟练度 +1';
+  }
 }
 
 function openDetailDialog(mistakeId) {
@@ -2298,11 +2429,13 @@ function openDetailDialog(mistakeId) {
   state.currentDetailId = mistakeId;
   state.focusMode = false;
   state.detailTab = 'analysis';
-  document.getElementById('details-analysis').open = true;
+  state.detailAnalysisUnlocked = false;
+  state.detailScratchOpen = false;
+  state.detailAiMessages = [];
   document.getElementById('details-variant-answer').open = false;
-  document.getElementById('detail-ai-reply-box').hidden = true;
-  document.getElementById('detail-ai-reply-md').replaceChildren();
   document.getElementById('input-ai-ask').value = '';
+  const dropdown = document.getElementById('detail-more-dropdown');
+  if (dropdown) dropdown.hidden = true;
   if (scratchpadCtrl) scratchpadCtrl.clear();
 
   switchPage('detail');
@@ -2315,7 +2448,7 @@ function toggleFocusMode() {
   const btn = document.getElementById('btn-toggle-focus');
   shell.classList.toggle('is-focus-mode', state.focusMode);
   btn.setAttribute('aria-pressed', String(state.focusMode));
-  btn.textContent = state.focusMode ? '退出专注重做' : '专注重做模式';
+  btn.textContent = state.focusMode ? '退出专注模式' : '🎯 专注重做模式';
   syncDetailTabView();
 }
 
@@ -2356,17 +2489,23 @@ async function handleGenerateMoreVariant(difficultyMode) {
 async function handleDetailAiTutor(promptType, customQuestion = '') {
   const m = store.getMistakeById(state.currentDetailId);
   if (!m) return;
-  const replyBox = document.getElementById('detail-ai-reply-box');
-  const replyMd = document.getElementById('detail-ai-reply-md');
-  replyBox.hidden = false;
-  replyMd.textContent = 'AI 思考中...';
+  const labelMap = {
+    parent_script: '🗣️ 请生成家长讲题话术',
+    simple_explain: '🎈 请用生活比喻讲一遍'
+  };
+  const userText = customQuestion || labelMap[promptType] || '请辅导这道题';
+  state.detailAiMessages.push({ role: 'user', md: userText });
+  const thinkingMsg = { role: 'ai', md: 'AI 思考中...' };
+  state.detailAiMessages.push(thinkingMsg);
+  renderDetailAiChat(m);
 
   try {
     const md = await askMistakeTutor({ mistake: m, promptType, customQuestion });
-    renderRichContent(replyMd, md);
+    thinkingMsg.md = md;
   } catch (err) {
-    replyMd.textContent = `AI 辅助调用失败：${err.message}`;
+    thinkingMsg.md = `AI 辅助调用失败：${err.message}`;
   }
+  renderDetailAiChat(m);
 }
 
 function populateEditModalSubFields(subjectId, _grade, _semester, currentKp, _currentChapId, currentReason) {
@@ -3207,6 +3346,34 @@ function bindEvents() {
     switchPage(state.detailReturnPage || 'mistakes');
   });
   document.getElementById('btn-toggle-focus').addEventListener('click', toggleFocusMode);
+  document.getElementById('btn-exit-focus-banner').addEventListener('click', toggleFocusMode);
+  document.getElementById('btn-toggle-scratch').addEventListener('click', () => {
+    state.detailScratchOpen = !state.detailScratchOpen;
+    syncDetailTabView();
+  });
+  document.getElementById('btn-unlock-analysis').addEventListener('click', () => {
+    state.detailAnalysisUnlocked = true;
+    syncDetailSpoilerView();
+  });
+  document.getElementById('btn-lock-analysis').addEventListener('click', () => {
+    state.detailAnalysisUnlocked = false;
+    syncDetailSpoilerView();
+  });
+
+  const detailMoreBtn = document.getElementById('btn-detail-more');
+  const detailMoreDropdown = document.getElementById('detail-more-dropdown');
+  detailMoreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const nextHidden = !detailMoreDropdown.hidden;
+    detailMoreDropdown.hidden = nextHidden;
+    detailMoreBtn.setAttribute('aria-expanded', String(!nextHidden));
+  });
+  document.addEventListener('click', (e) => {
+    if (!detailMoreDropdown.hidden && !detailMoreDropdown.contains(e.target) && e.target !== detailMoreBtn) {
+      detailMoreDropdown.hidden = true;
+      detailMoreBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
   document.querySelectorAll('#detail-tabs-bar .u-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       state.detailTab = tab.dataset.detailTab || 'analysis';
@@ -3233,28 +3400,55 @@ function bindEvents() {
     const q = input.value.trim();
     if (!q) return;
     handleDetailAiTutor('custom', q);
+    input.value = '';
   });
 
-  document.getElementById('btn-add-review').addEventListener('click', () => {
+  document.getElementById('btn-not-mastered').addEventListener('click', () => {
     const m = store.getMistakeById(state.currentDetailId);
     if (!m) return;
-    store.updateMistake(m._id, { review_count: (m.review_count || 0) + 1 });
-    const p = store.getChildProgressSummary(state.currentChildId);
-    showProgressToast(`练习 +1！今天已练习 ${p.todayReviewed} 次，坚持就是进步`);
-    openDetailDialog(m._id);
+    store.updateMistake(m._id, {
+      review_count: (m.review_count || 0) + 1,
+      correct_streak: 0
+    });
+    if (state.focusMode) toggleFocusMode();
+    state.detailTab = 'variant';
+    renderDetailView(m._id);
     renderCurrentPage();
+    showProgressToast('已记录练习 +1，为你切换到「举一反三」巩固变式题！');
   });
 
   document.getElementById('btn-toggle-status').addEventListener('click', () => {
     const m = store.getMistakeById(state.currentDetailId);
     if (!m) return;
-    const nextStatus = m.status === 'pending' ? 'mastered' : 'pending';
-    store.updateMistake(m._id, { status: nextStatus });
-    if (nextStatus === 'mastered') {
-      const p = store.getChildProgressSummary(state.currentChildId);
-      showProgressToast(`太棒了！又攻克 1 道难题，累计已攻克 ${p.totalMastered} 题`);
+    if (m.status === 'mastered') {
+      store.updateMistake(m._id, { status: 'pending', correct_streak: 0 });
+      renderDetailView(m._id);
+      renderCurrentPage();
+      showProgressToast('已移回待攻克列表，可继续巩固练习');
+      return;
     }
-    switchPage(state.detailReturnPage || 'mistakes');
+    const nextStreak = Number(m.correct_streak || 0) + 1;
+    const nextReview = Number(m.review_count || 0) + 1;
+    if (nextStreak >= 2) {
+      store.updateMistake(m._id, {
+        status: 'mastered',
+        correct_streak: nextStreak,
+        review_count: nextReview
+      });
+      state.detailAnalysisUnlocked = true;
+      renderDetailView(m._id);
+      renderCurrentPage();
+      const p = store.getChildProgressSummary(state.currentChildId);
+      showProgressToast(`太棒了！连续做对 2 次，已正式攻克（累计攻克 ${p.totalMastered} 题）`);
+    } else {
+      store.updateMistake(m._id, {
+        correct_streak: nextStreak,
+        review_count: nextReview
+      });
+      renderDetailView(m._id);
+      renderCurrentPage();
+      showProgressToast('本次做对（巩固中 1/2）！再做对 1 次即可正式攻克');
+    }
   });
 
   document.getElementById('btn-delete-mistake').addEventListener('click', async () => {
@@ -3277,7 +3471,11 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('btn-edit-mistake').addEventListener('click', openEditMistakeDialog);
+  document.getElementById('btn-edit-mistake').addEventListener('click', () => {
+    detailMoreDropdown.hidden = true;
+    detailMoreBtn.setAttribute('aria-expanded', 'false');
+    openEditMistakeDialog();
+  });
   document.getElementById('edit-child-select').addEventListener('change', (e) => {
     const targetChild = store.getChildById(e.target.value);
     if (!targetChild) return;
