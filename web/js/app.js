@@ -457,6 +457,7 @@ function renderMistakesPage() {
     const isPaperSelected = state.mistakesPaperMode && state.mistakesSelectedIds.has(m._id);
     const card = document.createElement('article');
     card.className = `mistake-card is-clickable is-compact-apple${isPaperSelected ? ' is-paper-selected' : ''}`;
+    card.dataset.subject = subjectsMap.get(m.subject_id) || '';
     card.addEventListener('click', () => {
       if (state.mistakesPaperMode) {
         if (state.mistakesSelectedIds.has(m._id)) state.mistakesSelectedIds.delete(m._id);
