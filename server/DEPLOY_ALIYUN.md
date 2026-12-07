@@ -142,5 +142,26 @@ has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header ...
 
 ### 建议
 - 结构化 JSON 抽取任务优先用**非思考 / 快模型**（`qwen-plus`、`hunyuan-turbos-latest`、`mimo-v2.6-flash`），更快更省，也不会把预算浪费在思考链上。
-- 推理模型 + 6000~12000 token 生成可能接近 60 秒超时上限；若频繁超时，请换模型而非继续加大预算。
+- 推理模型 + 6000~12000 token 生成可能接近 **120 秒**超时上限（`server/s.yaml` 已由 60s 调整为 120s，与小程序 `wx.request` 对齐，改动后需 `s deploy -t server/s.yaml` 重新部署）；若频繁超时，请换模型而非继续加大预算。
 - `AI_PRESETS` 已内置 **腾讯 TokenHub** 模板（Web 端「选择常用厂商模板」/ 小程序「家庭与设置」），无需再手填 URL；模型名以控制台实际可用列表为准。
+
+---
+
+## 六、微信小程序接入同一套 FC 后端
+
+小程序已改为复用本服务，**不再使用微信云开发（CloudBase / 云函数）**：
+
+| 小程序调用 | 对应本服务接口 | 说明 |
+| :--- | :--- | :--- |
+| 数据读写 | `GET` / `PUT /api/state` | 整包 `db.json` + `rev` 乐观锁，与 Web 端共用同一份 OSS 数据 |
+| AI 转发（透传） | `POST /api/ai-proxy` | 小程序本地保存的 Key 经服务端代发 |
+| AI 转发（托管） | `POST /api/ai/chat` | Key 只在云端 `ai_config.profiles`，不下发手机 |
+| 鉴权 | `X-Family-Token` 请求头 | 复用 `USER_TOKEN` / `ADMIN_TOKEN` 双口令 |
+
+小程序侧完整配置（合法域名、设置页填写、权限口径、常见坑）见
+[`docs/MINIPROGRAM_SETUP.md`](../docs/MINIPROGRAM_SETUP.md)。
+
+> 注意：`PUT /api/state` 对普通成员会用云端值覆盖 `children / subjects / chapters / ai_config`，
+> 因此小程序里修改孩子档案、词库与模型配置必须用 `ADMIN_TOKEN`；错题业务数据两类口令都可写。
+> 普通成员读取 `ai_config` 时服务端会清空 `apiKey`，请让家人开启「服务端托管大模型 Key」开关。
+

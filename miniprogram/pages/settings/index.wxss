@@ -374,3 +374,55 @@
   padding: 20rpx 0;
   border-radius: 18rpx;
 }
+
+/* ===== 云端服务（阿里云 FC）配置区 ===== */
+.status-badge {
+  font-size: 22rpx;
+  color: #8E8E93;
+  background: #F5F5F7;
+  border-radius: 999rpx;
+  padding: 8rpx 18rpx;
+  flex-shrink: 0;
+}
+
+.status-badge.is-on {
+  color: #007AFF;
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 18rpx 0 24rpx;
+}
+
+.switch-label-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.switch-sub {
+  display: block;
+  font-size: 21rpx;
+  color: #8E8E93;
+  line-height: 1.5;
+  margin-top: 6rpx;
+}
+
+.fc-tip {
+  font-size: 22rpx;
+  color: #8E8E93;
+  line-height: 1.6;
+  background: #F5F5F7;
+  border-radius: 14rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 16rpx;
+}
+
+button.btn-outline-danger {
+  background: #FFFFFF;
+  color: #FF3B30;
+  border: 2rpx solid rgba(255, 59, 48, 0.35);
+}

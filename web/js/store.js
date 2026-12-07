@@ -123,6 +123,7 @@ class MistakeStore {
       }
     }
 
+    const defaultMistakeMap = new Map(DEFAULT_MISTAKES.map((dm) => [dm._id, dm]));
     for (const m of parsed.mistakes || []) {
       if (!m.knowledge_point) {
         m.knowledge_point = m.chapter_title ? m.chapter_title.replace(/^第.+?单元[：:]?\s*/, '') : '综合知识点';
@@ -134,6 +135,11 @@ class MistakeStore {
       }
       if (!Array.isArray(m.stuck_tags)) {
         m.stuck_tags = [];
+        changed = true;
+      }
+      if (!Array.isArray(m.standard_answers)) {
+        const dm = defaultMistakeMap.get(m._id);
+        m.standard_answers = Array.isArray(dm?.standard_answers) ? clone(dm.standard_answers) : [];
         changed = true;
       }
     }
@@ -998,6 +1004,15 @@ class MistakeStore {
       analysis_md: data.analysis_md || '',
       variant_question_md: data.variant_question_md || '',
       variant_answer_md: data.variant_answer_md || '',
+      standard_answers: Array.isArray(data.standard_answers)
+        ? data.standard_answers
+            .map((a, idx) => ({
+              label: String(a?.label || `第 ${idx + 1} 问`).trim(),
+              answer: String(a?.answer ?? '').trim(),
+              unit: String(a?.unit || '').trim()
+            }))
+            .filter((a) => a.answer)
+        : [],
       status: 'pending',
       review_count: 0,
       user_hint: data.user_hint || '',

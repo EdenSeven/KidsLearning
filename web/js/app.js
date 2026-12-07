@@ -19,7 +19,8 @@ import {
   generateWeaknessDiagnosis,
   generateMoreVariant,
   askMistakeTutor,
-  gradePaperImage
+  gradePaperImage,
+  extractStandardAnswers
 } from './ai-service.js';
 import {
   compressImageFile,
@@ -95,7 +96,8 @@ const state = {
   detailTab: 'analysis',
   detailAnalysisUnlocked: false,
   detailScratchOpen: false,
-  detailAiMessages: []
+  detailAiMessages: [],
+  detailQuizPassedForCurrentView: false
 };
 
 let scratchpadCtrl = null;
@@ -976,6 +978,8 @@ function openReviewStage({ croppedInfo, result, child, errorMsg = '' }) {
   reviewEditors.question.setValue(result.question_md || '');
   updateReviewCharCount();
   document.getElementById('review-wrong-note').value = result.wrong_note || '';
+  const revStdInput = document.getElementById('review-standard-answers');
+  if (revStdInput) revStdInput.value = formatStandardAnswersInput(result.standard_answers);
 
   setCaptureStage('review');
 }
@@ -1085,6 +1089,7 @@ function saveReviewedCapture(keepSourceForNext = false) {
     ai_detected: Boolean(draft.result?.ai_detected),
     question_md: reviewEditors.question.getValue() || '<p>（未填写题干）</p>',
     wrong_note: document.getElementById('review-wrong-note').value.trim(),
+    standard_answers: parseStandardAnswersInput(document.getElementById('review-standard-answers')?.value || ''),
     analysis_md: draft.result?.analysis_md || '',
     variant_question_md: draft.result?.variant_question_md || '',
     variant_answer_md: draft.result?.variant_answer_md || ''
@@ -2235,6 +2240,294 @@ function renderManageKpAndReasons() {
 }
 
 // ==================== 错题详情、专注重做与单题 AI 助手 ====================
+function parseStandardAnswersInput(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return [];
+  const parts = text.split(/[;\n；]+/).map((s) => s.trim()).filter(Boolean);
+  return parts.map((part, idx) => {
+    let label = parts.length === 1 ? '参考答案' : `第 ${idx + 1} 问`;
+    let valPart = part;
+    const colonIdx = part.search(/[:：]/);
+    if (colonIdx > 0) {
+      label = part.slice(0, colonIdx).trim() || label;
+      valPart = part.slice(colonIdx + 1).trim();
+    }
+    let answer = valPart;
+    let unit = '';
+    const numUnitMatch = valPart.match(/^(-?\d+(?:\.\d+)?)\s*([^\d\s.,，。]+)$/);
+    if (numUnitMatch) {
+      answer = numUnitMatch[1];
+      unit = numUnitMatch[2];
+    }
+    return { label, answer, unit };
+  }).filter((item) => item.answer);
+}
+
+function formatStandardAnswersInput(list) {
+  if (!Array.isArray(list) || list.length === 0) return '';
+  return list.map((item) => {
+    const val = `${item.answer || ''}${item.unit ? ` ${item.unit}` : ''}`.trim();
+    return item.label && item.label !== '参考答案' ? `${item.label}: ${val}` : val;
+  }).filter(Boolean).join('; ');
+}
+
+function normalizeAnswerForCompare(raw, unit = '') {
+  let s = String(raw || '')
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
+  const u = String(unit || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (u && s.endsWith(u)) {
+    s = s.slice(0, s.length - u.length).trim();
+  }
+  return s;
+}
+
+function isSingleAnswerMatch(userRaw, expectedItem) {
+  const uNorm = normalizeAnswerForCompare(userRaw, expectedItem.unit);
+  const eNorm = normalizeAnswerForCompare(expectedItem.answer, expectedItem.unit);
+  if (!uNorm || !eNorm) return false;
+  if (uNorm === eNorm) return true;
+  if (/^-?\d+(?:\.\d+)?$/.test(uNorm) && /^-?\d+(?:\.\d+)?$/.test(eNorm)) {
+    return Math.abs(Number(uNorm) - Number(eNorm)) < 1e-9;
+  }
+  return false;
+}
+
+function advanceMistakeStreakOnPass(mistake) {
+  if (!mistake || mistake.status === 'mastered') {
+    return { masteredNow: false, streak: Number(mistake?.correct_streak || 0) };
+  }
+  const nextStreak = Number(mistake.correct_streak || 0) + 1;
+  const nextReview = Number(mistake.review_count || 0) + 1;
+  if (nextStreak >= 2) {
+    store.updateMistake(mistake._id, {
+      status: 'mastered',
+      correct_streak: nextStreak,
+      review_count: nextReview
+    });
+    return { masteredNow: true, streak: nextStreak };
+  }
+  store.updateMistake(mistake._id, {
+    correct_streak: nextStreak,
+    review_count: nextReview
+  });
+  return { masteredNow: false, streak: nextStreak };
+}
+
+function renderDetailQuizBox(mistake) {
+  const box = document.getElementById('detail-quiz-box');
+  if (!box) return;
+  box.replaceChildren();
+
+  const answers = Array.isArray(mistake?.standard_answers) ? mistake.standard_answers : [];
+  if (answers.length === 0) {
+    const emptyWrap = document.createElement('div');
+    emptyWrap.className = 'detail-quiz-empty';
+    const text = document.createElement('span');
+    text.textContent = '暂无标准答案（补充后可让孩子直接输入判分）';
+    const actions = document.createElement('div');
+    actions.className = 'detail-quiz-empty-actions';
+
+    const aiBtn = document.createElement('button');
+    aiBtn.type = 'button';
+    aiBtn.className = 'btn btn-secondary btn-xs';
+    aiBtn.textContent = '🤖 AI 提取答案';
+    aiBtn.addEventListener('click', async () => {
+      aiBtn.disabled = true;
+      aiBtn.textContent = '提取中...';
+      try {
+        const extracted = await extractStandardAnswers({ mistake });
+        if (extracted.length > 0) {
+          store.updateMistake(mistake._id, { standard_answers: extracted });
+          renderDetailView(mistake._id);
+          showProgressToast(`已提取 ${extracted.length} 项标准答案，孩子可以直接作答核对啦`);
+        } else {
+          showProgressToast('本题偏主观论述，暂不支持客观自动比对，可点「手动填写」自定义或使用 AI 辅导');
+        }
+      } catch (err) {
+        alert(`提取标准答案失败：${err.message}`);
+      } finally {
+        aiBtn.disabled = false;
+        aiBtn.textContent = '🤖 AI 提取答案';
+      }
+    });
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-ghost btn-xs';
+    editBtn.textContent = '手动填写';
+    editBtn.addEventListener('click', openEditMistakeDialog);
+
+    actions.append(aiBtn, editBtn);
+    emptyWrap.append(text, actions);
+    box.appendChild(emptyWrap);
+    return;
+  }
+
+  const head = document.createElement('div');
+  head.className = 'detail-quiz-head';
+  const title = document.createElement('span');
+  title.className = 'detail-quiz-title';
+  title.textContent = '✏️ 互动自测作答';
+  head.appendChild(title);
+
+  const itemsWrap = document.createElement('div');
+  itemsWrap.className = 'detail-quiz-items';
+
+  const feedbackEl = document.createElement('div');
+  feedbackEl.className = 'detail-quiz-feedback';
+  feedbackEl.hidden = true;
+
+  const inputRefs = [];
+  const checkAll = () => {
+    const emptyIdx = inputRefs.findIndex((r) => !r.input.value.trim());
+    if (emptyIdx !== -1) {
+      inputRefs[emptyIdx].input.focus();
+      feedbackEl.hidden = false;
+      feedbackEl.className = 'detail-quiz-feedback is-warn';
+      feedbackEl.textContent = '请先把答案填写完整再核对哦！';
+      return;
+    }
+
+    let allCorrect = true;
+    inputRefs.forEach((r) => {
+      r.input.classList.remove('is-correct', 'is-wrong');
+      r.status.className = 'detail-quiz-status';
+      if (isSingleAnswerMatch(r.input.value, r.item)) {
+        r.input.classList.add('is-correct');
+        r.status.classList.add('is-correct');
+        r.status.textContent = '✓ 正确';
+      } else {
+        allCorrect = false;
+        void r.input.offsetWidth;
+        r.input.classList.add('is-wrong');
+        r.status.classList.add('is-wrong');
+        r.status.textContent = '✗ 再想想';
+      }
+    });
+
+    feedbackEl.hidden = false;
+    if (allCorrect) {
+      feedbackEl.className = 'detail-quiz-feedback is-success';
+      state.detailAnalysisUnlocked = true;
+      syncDetailSpoilerView();
+      if (!state.detailQuizPassedForCurrentView) {
+        const savedValues = inputRefs.map((r) => r.input.value);
+        state.detailQuizPassedForCurrentView = true;
+        const latest = store.getMistakeById(mistake._id);
+        const res = advanceMistakeStreakOnPass(latest);
+        renderDetailView(mistake._id);
+        renderCurrentPage();
+        const postBox = document.getElementById('detail-quiz-box');
+        if (postBox) {
+          postBox.querySelectorAll('.detail-quiz-input').forEach((inp, i) => {
+            inp.value = savedValues[i] || '';
+            inp.classList.add('is-correct');
+          });
+          postBox.querySelectorAll('.detail-quiz-status').forEach((st) => {
+            st.classList.add('is-correct');
+            st.textContent = '✓ 正确';
+          });
+        }
+        if (res.masteredNow) {
+          showProgressToast('太棒了！全部答对且连续做对 2 次，已正式攻克！');
+        } else if (latest?.status !== 'mastered') {
+          showProgressToast(`全部答对！熟练度 +1（巩固中 ${res.streak}/2）`);
+        }
+      }
+      const postBox = document.getElementById('detail-quiz-box');
+      const postFeedback = postBox?.querySelector('.detail-quiz-feedback');
+      if (postFeedback) {
+        postFeedback.hidden = false;
+        postFeedback.className = 'detail-quiz-feedback is-success';
+        postFeedback.textContent = '🎉 全部答对！标准解析已为你解锁，再巩固一次就彻底掌握啦。';
+      }
+    } else {
+      feedbackEl.className = 'detail-quiz-feedback is-warn';
+      const hintText = mistake.wrong_note ? `提醒避坑：${mistake.wrong_note}` : '请对照原题再仔细算一算或核对关键词，暂未透露答案。';
+      feedbackEl.textContent = `💡 还有小题没做对哦！${hintText}`;
+      const latest = store.getMistakeById(mistake._id);
+      if (latest && latest.status === 'pending' && (latest.correct_streak || 0) > 0) {
+        store.updateMistake(latest._id, { correct_streak: 0 });
+        renderCurrentPage();
+      }
+    }
+  };
+
+  answers.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'detail-quiz-row';
+
+    const label = document.createElement('label');
+    label.className = 'detail-quiz-label';
+    label.htmlFor = `detail-quiz-input-${idx}`;
+    label.textContent = item.label || `第 ${idx + 1} 问`;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'detail-quiz-input-wrap';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = `detail-quiz-input-${idx}`;
+    input.className = 'detail-quiz-input';
+    input.placeholder = '输入答案';
+    input.autocomplete = 'off';
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        checkAll();
+      }
+    });
+
+    wrap.appendChild(input);
+    if (item.unit) {
+      const unitSpan = document.createElement('span');
+      unitSpan.className = 'detail-quiz-unit';
+      unitSpan.textContent = item.unit;
+      wrap.appendChild(unitSpan);
+    }
+
+    const status = document.createElement('span');
+    status.className = 'detail-quiz-status';
+    wrap.appendChild(status);
+
+    row.append(label, wrap);
+    itemsWrap.appendChild(row);
+    inputRefs.push({ item, input, status });
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'detail-quiz-actions';
+
+  const checkBtn = document.createElement('button');
+  checkBtn.type = 'button';
+  checkBtn.className = 'btn btn-primary btn-sm';
+  checkBtn.id = 'btn-detail-check-quiz';
+  checkBtn.textContent = '✓ 核对答案';
+  checkBtn.addEventListener('click', checkAll);
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'btn btn-ghost btn-sm';
+  resetBtn.textContent = '清空重填';
+  resetBtn.addEventListener('click', () => {
+    inputRefs.forEach((r) => {
+      r.input.value = '';
+      r.input.classList.remove('is-correct', 'is-wrong');
+      r.status.className = 'detail-quiz-status';
+      r.status.textContent = '';
+    });
+    feedbackEl.hidden = true;
+    inputRefs[0]?.input.focus();
+  });
+
+  actions.append(checkBtn, resetBtn);
+  box.append(head, itemsWrap, feedbackEl, actions);
+}
+
 function syncDetailSpoilerView() {
   const overlay = document.getElementById('detail-spoiler-overlay');
   const content = document.getElementById('detail-analysis-content');
@@ -2390,6 +2683,7 @@ function renderDetailView(mistakeId) {
 
   renderRichContent(document.getElementById('detail-question-md'), m.question_md);
   enhanceDetailQuestionTables();
+  renderDetailQuizBox(m);
 
   const wrongNoteEl = document.getElementById('detail-wrong-note');
   wrongNoteEl.replaceChildren();
@@ -2432,6 +2726,7 @@ function openDetailDialog(mistakeId) {
   state.detailAnalysisUnlocked = false;
   state.detailScratchOpen = false;
   state.detailAiMessages = [];
+  state.detailQuizPassedForCurrentView = false;
   document.getElementById('details-variant-answer').open = false;
   document.getElementById('input-ai-ask').value = '';
   const dropdown = document.getElementById('detail-more-dropdown');
@@ -2581,6 +2876,8 @@ function openEditMistakeDialog() {
   );
 
   document.getElementById('edit-wrong-note').value = m.wrong_note || '';
+  const editStdInput = document.getElementById('edit-standard-answers');
+  if (editStdInput) editStdInput.value = formatStandardAnswersInput(m.standard_answers);
   editEditors.question.setValue(m.question_md || '');
 
   document.getElementById('dialog-edit-mistake').showModal();
@@ -3502,6 +3799,7 @@ function bindEvents() {
       difficulty: document.getElementById('edit-difficulty-select').value,
       error_reason: document.getElementById('edit-reason-select').value,
       wrong_note: document.getElementById('edit-wrong-note').value.trim(),
+      standard_answers: parseStandardAnswersInput(document.getElementById('edit-standard-answers')?.value || ''),
       question_md: editEditors.question.getValue() || '<p>（未填写题干）</p>'
     });
     openDetailDialog(state.currentDetailId);

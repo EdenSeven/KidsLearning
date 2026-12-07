@@ -1,5 +1,6 @@
 const store = require('../../utils/cloud-store.js');
 const aiClient = require('../../utils/ai-client.js');
+const fcClient = require('../../utils/fc-client.js');
 
 const GRADE_OPTIONS = [
   '一年级',
@@ -110,6 +111,19 @@ function parseModelsText(text) {
 
 Page({
   data: {
+    // 云端服务（阿里云 FC）
+    fcBaseUrl: '',
+    fcToken: '',
+    fcServerAi: false,
+    fcShowToken: false,
+    fcConnected: false,
+    fcRole: '',
+    fcStatus: '未连接 · 纯本地模式',
+    fcStorage: '',
+    fcAiConfigured: false,
+    fcTesting: false,
+    fcSaving: false,
+
     familyCode: '',
     familyCodeInput: '',
 
@@ -166,6 +180,8 @@ Page({
       const activeCid = currentChildId || (childList[0] ? childList[0]._id : '');
       const profiles = Array.isArray(aiConfig && aiConfig.profiles) ? aiConfig.profiles : [];
 
+      const connected = fcClient.isConfigured();
+      const role = fcClient.getRole();
       this.setData({
         familyCode: familyCode || '',
         familyCodeInput: familyCode || '',
@@ -173,12 +189,174 @@ Page({
         currentChildId: activeCid,
         profiles,
         activeProfileId: (aiConfig && aiConfig.activeProfileId) || '',
-        activeModel: (aiConfig && aiConfig.activeModel) || ''
+        activeModel: (aiConfig && aiConfig.activeModel) || '',
+        fcBaseUrl: fcClient.getBaseUrl(),
+        fcToken: fcClient.getToken(),
+        fcServerAi: fcClient.getServerAi(),
+        fcConnected: connected,
+        fcRole: role,
+        fcStatus: connected
+          ? (role === 'admin' ? '已连接 · 管理员' : '已连接 · 普通成员')
+          : '未连接 · 纯本地模式'
       });
     } catch (err) {
       console.error('load settings failed:', err);
       wx.showToast({ title: '加载设置失败', icon: 'none' });
     }
+  },
+
+  // ==================== Section 0: 云端服务（阿里云 FC） ====================
+  onFcUrlInput(e) {
+    this.setData({ fcBaseUrl: e.detail.value });
+  },
+
+  onFcTokenInput(e) {
+    this.setData({ fcToken: e.detail.value });
+  },
+
+  toggleFcToken() {
+    this.setData({ fcShowToken: !this.data.fcShowToken });
+  },
+
+  onToggleFcServerAi(e) {
+    this.setData({ fcServerAi: Boolean(e.detail.value) });
+  },
+
+  async onTestFcConnection() {
+    const baseUrl = String(this.data.fcBaseUrl || '').trim();
+    const token = String(this.data.fcToken || '').trim();
+    if (!baseUrl || !token) {
+      wx.showToast({ title: '请先填写服务地址和家庭口令', icon: 'none' });
+      return;
+    }
+    this.setData({ fcTesting: true });
+    wx.showLoading({ title: '正在连接云端...' });
+    try {
+      const res = await fcClient.checkConnection({ baseUrl, token });
+      wx.hideLoading();
+      const roleText = res.role === 'admin' ? '管理员（可改系统配置）' : '普通成员（仅错题业务数据）';
+      const storageText = res.storage === 'oss' ? 'OSS 私有存储（多端同步可用）' : '本地磁盘（FC 单实例，重启可能丢数据）';
+      wx.showModal({
+        title: '连接成功',
+        content: `角色：${roleText}\n云端存储：${storageText}\n服务端托管大模型：${res.aiConfigured ? '已配置' : '未配置'}`,
+        showCancel: false
+      });
+    } catch (err) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '连接失败',
+        content: (err && err.message) || '请检查服务地址与家庭口令',
+        showCancel: false
+      });
+    } finally {
+      this.setData({ fcTesting: false });
+    }
+  },
+
+  async onSaveFcConfig() {
+    const baseUrl = String(this.data.fcBaseUrl || '').trim();
+    const token = String(this.data.fcToken || '').trim();
+    if (!baseUrl) {
+      wx.showToast({ title: '请填写云端服务地址', icon: 'none' });
+      return;
+    }
+    if (!token) {
+      wx.showToast({ title: '请填写家庭口令', icon: 'none' });
+      return;
+    }
+    this.setData({ fcSaving: true });
+    wx.showLoading({ title: '正在保存并同步...' });
+    try {
+      const res = await fcClient.checkConnection({ baseUrl, token });
+      fcClient.setBaseUrl(baseUrl);
+      fcClient.setToken(token);
+      fcClient.setRole(res.role);
+      fcClient.setServerAi(this.data.fcServerAi);
+
+      const app = getApp();
+      if (app && app.globalData) {
+        app.globalData.cloudReady = true;
+        app.globalData.fcBaseUrl = fcClient.getBaseUrl();
+        app.globalData.fcRole = res.role;
+      }
+
+      let pulled = false;
+      try {
+        pulled = await store.syncFromCloud(true);
+      } catch (e) {}
+
+      this.setData({
+        fcConnected: true,
+        fcRole: res.role,
+        fcStorage: res.storage,
+        fcAiConfigured: res.aiConfigured,
+        fcStatus: res.role === 'admin' ? '已连接 · 管理员' : '已连接 · 普通成员'
+      });
+      wx.hideLoading();
+      wx.showToast({ title: pulled ? '已连接并同步' : '已保存（离线）', icon: 'success' });
+      await this.loadAllSettings();
+    } catch (err) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '保存失败',
+        content: (err && err.message) || '无法连接云端服务，请检查配置',
+        showCancel: false
+      });
+    } finally {
+      this.setData({ fcSaving: false });
+    }
+  },
+
+  async onSyncFcNow() {
+    if (!fcClient.isConfigured()) {
+      wx.showToast({ title: '请先保存云端服务配置', icon: 'none' });
+      return;
+    }
+    wx.showLoading({ title: '正在同步...' });
+    try {
+      await store.syncFromCloud(true);
+      wx.hideLoading();
+      wx.showToast({ title: '已拉取云端最新数据', icon: 'success' });
+      await this.loadAllSettings();
+    } catch (err) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '同步失败',
+        content: (err && err.message) || '请检查网络与家庭口令',
+        showCancel: false
+      });
+    }
+  },
+
+  onClearFcConfig() {
+    wx.showModal({
+      title: '断开云端服务',
+      content: '将清除本机保存的服务地址与家庭口令，小程序回到纯本地模式（本机错题数据不会被删除）。',
+      confirmColor: '#FF3B30',
+      success: (res) => {
+        if (!res.confirm) return;
+        fcClient.setBaseUrl('');
+        fcClient.clearConfig();
+        fcClient.setServerAi(false);
+        try {
+          const app = getApp();
+          if (app && app.globalData) {
+            app.globalData.cloudReady = false;
+            app.globalData.fcBaseUrl = '';
+            app.globalData.fcRole = '';
+          }
+        } catch (e) {}
+        this.setData({
+          fcBaseUrl: '',
+          fcToken: '',
+          fcServerAi: false,
+          fcConnected: false,
+          fcRole: '',
+          fcStatus: '未连接 · 纯本地模式'
+        });
+        wx.showToast({ title: '已断开', icon: 'success' });
+      }
+    });
   },
 
   // ==================== Section 1: 家庭共享空间 ====================

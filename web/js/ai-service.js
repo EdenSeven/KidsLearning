@@ -325,7 +325,10 @@ function pickDemoRecognition({ demoSubjectHint, child, subjects, chapters }) {
     wrong_note: '算总价时只减去了 1 个足球的价钱 60 元，漏乘了足球个数 3。',
     analysis_md: `### 【错因点拨】\n先用列表法把数量与单价对齐，就不会漏掉“\`3\` 个足球的总价”。\n\n| 球类 | 数量（个） | 单价（元） |\n| :---: | :---: | :---: |\n| 足球 | 3 | 60 |\n| 篮球 | 4 | ？ |\n\n### 【正确解答步骤】\n1. \`3\` 个足球总价：\`60 × 3 = 180\`（元）\n2. \`4\` 个篮球总价：\`430 - 180 = 250\`（元）\n   *(注：按本题计算为 \`250 ÷ 4 = 62.5\` 元)*`,
     variant_question_md: `买 \`4\` 支钢笔和 \`3\` 本笔记本共用去 \`96\` 元，每支钢笔 \`15\` 元，每本笔记本多少元？`,
-    variant_answer_md: `**参考答案**：**12 元**\n\n**点拨**：\`(96 - 15 × 4) ÷ 3 = (96 - 60) ÷ 3 = 36 ÷ 3 = 12\`（元）。`
+    variant_answer_md: `**参考答案**：**12 元**\n\n**点拨**：\`(96 - 15 × 4) ÷ 3 = (96 - 60) ÷ 3 = 36 ÷ 3 = 12\`（元）。`,
+    standard_answers: [
+      { label: '每个篮球价格', answer: '62.5', unit: '元' }
+    ]
   };
 }
 
@@ -372,7 +375,10 @@ ${JSON.stringify(candidateChapters)}
   "wrong_note": "一句话概括孩子错在哪里",
   "analysis_md": "包含【错因点拨】与【正确解答步骤】的简洁富文本 HTML（如 <h4>【错因点拨】</h4><p>...</p>）",
   "variant_question_md": "1道同知识点同类变式题题干富文本 HTML",
-  "variant_answer_md": "变式题参考答案与点拨富文本 HTML"
+  "variant_answer_md": "变式题参考答案与点拨富文本 HTML",
+  "standard_answers": [
+    { "label": "简短问题标签（如：第1问/答案）", "answer": "简明标准答案（不含多余解释，如：129 或 B 或 小女儿）", "unit": "单位（如：下、元、人，无则空字符串）" }
+  ]
 }`;
 
   const raw = await callOpenAICompatible({
@@ -410,8 +416,67 @@ ${JSON.stringify(candidateChapters)}
     wrong_note: parsed.wrong_note || '',
     analysis_md: parsed.analysis_md || '',
     variant_question_md: parsed.variant_question_md || '',
-    variant_answer_md: parsed.variant_answer_md || ''
+    variant_answer_md: parsed.variant_answer_md || '',
+    standard_answers: Array.isArray(parsed.standard_answers)
+      ? parsed.standard_answers
+          .map((a, idx) => ({
+            label: String(a?.label || `第 ${idx + 1} 问`).trim(),
+            answer: String(a?.answer ?? '').trim(),
+            unit: String(a?.unit || '').trim()
+          }))
+          .filter((a) => a.answer)
+      : []
   };
+}
+
+/**
+ * 从已有错题题干与解析中提取简明标准答案，用于详情页互动自测判分
+ */
+export async function extractStandardAnswers({ mistake }) {
+  const cfg = store.getAiConfig();
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
+    await delay(500);
+    const text = `${mistake.question_md || ''}\n${mistake.analysis_md || ''}`;
+    const eqMatches = [...text.matchAll(/=\s*([0-9]+(?:\.[0-9]+)?)/g)].map((m) => m[1]);
+    if (eqMatches.length > 0) {
+      return [{ label: '计算结果', answer: eqMatches[eqMatches.length - 1], unit: '' }];
+    }
+    return [{ label: '参考答案', answer: '待补充', unit: '' }];
+  }
+
+  const prompt = `请根据以下错题的题干与标准解析，提取可用于学生自测核对的简明标准答案列表，严格返回 JSON 对象：
+{
+  "standard_answers": [
+    { "label": "小问或空位说明（如：第1问）", "answer": "纯答案值（如：129、A、at）", "unit": "单位（如：下、元，无则空字符串）" }
+  ]
+}
+若本题为纯主观论述题/作文题无法客观比对，请返回 {"standard_answers": []}。
+
+题干：
+${toPlainSnippet(mistake.question_md, 600)}
+
+解析：
+${toPlainSnippet(mistake.analysis_md, 800)}`;
+
+  const raw = await callOpenAICompatible({
+    apiUrl: cfg.apiUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.textModel,
+    modelType: 'text',
+    jsonMode: true,
+    maxTokens: 500,
+    messages: [{ role: 'user', content: prompt }]
+  });
+  const parsed = extractJsonObject(raw);
+  return Array.isArray(parsed.standard_answers)
+    ? parsed.standard_answers
+        .map((a, idx) => ({
+          label: String(a?.label || `第 ${idx + 1} 问`).trim(),
+          answer: String(a?.answer ?? '').trim(),
+          unit: String(a?.unit || '').trim()
+        }))
+        .filter((a) => a.answer)
+    : [];
 }
 
 function toPlainSnippet(raw, maxLen = 80) {

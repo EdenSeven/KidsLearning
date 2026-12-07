@@ -1,55 +1,155 @@
-# 「知错智学」微信小程序部署与上线指南（4 步速通）
+# 「知错智学」微信小程序 · 阿里云 FC 后端接入指南
 
-本指南帮助你在 **10 分钟内** 完成微信小程序配置、微信云开发（CloudBase）初始化，并发布「体验版」给全家手机共享使用。
-
----
-
-## 第 1 步：打开项目并配置 AppID 与云环境 ID
-
-1. 下载并打开 **[微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)**，选择「导入项目」：
-   - **项目目录**：选择本仓库根目录（包含 `project.config.json`、`miniprogram/`、`cloudfunctions/`）。
-   - **AppID**：填入你在 [微信公众平台](https://mp.weixin.qq.com/) 申请的小程序 AppID（同时可将 `project.config.json` 中的 `"YOUR_WECHAT_APPID"` 替换为你的真实 AppID）。
-2. 在开发者工具顶部点击 **「云开发」** 按钮，开通微信云开发并创建一个云环境（个人免费/按量额度即可满足家庭使用）。
-3. 复制刚创建的 **环境 ID（`envId`）**（形如 `cloud1-xxxxxxxx`）：
-   - 可在小程序启动后进入 **「设置」页** 填入并保存云环境 ID（会持久化到本地存储 `cloud_env_id`）；
-   - 或在 `miniprogram/app.js` 的 `wx.cloud.init` 默认值中直接写死该 `envId`，便于打包给家人免手动填写。
+> **适用版本**：小程序不再使用微信云开发（CloudBase / 云函数），改为复用 Web 端同一套
+> **阿里云函数计算 FC 3.0 + OSS** 后端。小程序与 Web 端读写同一份 `db.json`，真正多端同步。
+> 服务端部署见 [`server/DEPLOY_ALIYUN.md`](../server/DEPLOY_ALIYUN.md)，本文只讲小程序侧。
 
 ---
 
-## 第 2 步：创建 CloudBase 数据库集合
+## 一、架构总览
 
-在微信开发者工具中点击 **「云开发」 -> 「数据库」**，新建以下 **6 个集合**（或在第 3 步部署 `familyInit` 后调用它自动检测/初始化）：
+```
+微信小程序  ──wx.request(X-Family-Token)──▶  FC 自定义域名（已备案 + HTTPS）
+                                              │
+                    ┌─────────────────────────┼─────────────────────────┐
+                    ▼                         ▼                         ▼
+            GET/PUT /api/state        POST /api/ai-proxy        POST /api/ai/chat
+            （整包 db + rev 锁）      （透传大模型 Key）        （服务端托管 Key）
+                    │                         │                         │
+                    ▼                         └──────────▶ 百炼 / DeepSeek / 混元 …
+             OSS 私有 Bucket
+             kids-learning/db.json
+                    ▲
+            Web 端（GitHub Pages / FC 同源）也读写这一份
+```
 
-| 集合名 | 用途 |
+**关键点**：FC 后端是「整包 db.json + `rev` 乐观锁」，小程序原来是「CloudBase 按 collection 分表」。
+`miniprogram/utils/cloud-store.js` 负责两端结构映射，页面代码无需改动。
+
+---
+
+## 二、前置条件（服务端，Boss 已有）
+
+| 项 | 要求 | 检查方式 |
+| :--- | :--- | :--- |
+| 自定义域名 | 已 **ICP 备案**，绑定到 FC 函数，HTTPS 证书有效 | 浏览器打开 `https://域名/api/health` 返回 JSON |
+| OSS 私有 Bucket | 已配置 `OSS_BUCKET` / `OSS_ACCESS_KEY_*` | `/api/health` 返回 `"storage": "oss"` |
+| 双口令 | `USER_TOKEN` / `ADMIN_TOKEN` 已设置 | `/api/auth/me` 带 `X-Family-Token` 返回 `authenticated:true` |
+| 函数超时 | **≥ 120 秒** | `server/s.yaml` 已改为 `timeout: 120`，需重新部署 |
+
+> ⚠️ **改了 `s.yaml` 必须重新部署才生效**：在项目根目录执行 `s deploy -t server/s.yaml`。
+> 推理模型（`hy4-flash` / `deepseek-reasoner`）先吐 `reasoning_content` 再吐正文，60s 容易被截断；
+> 小程序 `wx.request` 的 AI 超时也统一设为 120s。
+
+---
+
+## 三、微信公众平台配置（必须，且只做一次）
+
+1. 登录 [微信公众平台](https://mp.weixin.qq.com/) → **开发管理 → 开发设置 → 服务器域名**。
+2. 在 **request 合法域名** 添加你的 FC 自定义域名，例如 `https://cuoti.yourdomain.com`。
+3. 约束（微信官方硬性要求）：
+   - 只支持 **HTTPS**，不能用 IP / localhost，不带端口（配了端口就必须带端口请求）；
+   - 域名必须 **已 ICP 备案**，新备案域名需等 24 小时后才能配置；
+   - 配置时需在域名根目录放置微信校验文件（FC 静态托管 `web/` 目录可放）。
+4. 本地调试可在微信开发者工具勾选「不校验合法域名、web-view、TLS 版本以及 HTTPS 证书」，
+   但**体验版 / 正式版必须走已备案域名**。
+
+> FC 自带的 `*.fcapp.run` / `*.fc.aliyuncs.com` 是阿里云域名，无法由你备案，
+> 且响应会被强制加 `content-disposition: attachment`，**不能**填进小程序合法域名。
+
+---
+
+## 四、小程序端配置（3 步）
+
+1. 用微信开发者工具导入项目根目录（`project.config.json` 已含真实 AppID）。
+2. 编译运行 → 进入 **「设置」→「云端服务（阿里云 FC）」**：
+   - **服务地址**：`https://cuoti.yourdomain.com`（不要带尾斜杠、不要带路径）
+   - **家庭口令**：填 `USER_TOKEN`（日常使用）或 `ADMIN_TOKEN`（要改系统配置时）
+   - 点 **「测试连接」** → 应返回角色、OSS 存储状态、服务端 AI 是否配置
+   - 点 **「保存并同步」** → 立即拉取云端整包数据，与 Web 端合并
+3. 顶部状态变为「已连接 · 管理员 / 普通成员」即接入成功。
+
+**降级行为**：不填服务地址 → 小程序自动回到**纯本地模式**（`wx.setStorageSync`），
+所有错题功能照常可用，只是不与 Web 端同步、AI 不可用。
+
+---
+
+## 五、数据映射（cloud-store.js 内部完成，无需关心实现）
+
+| 小程序本地集合 | FC `db.json` 字段 | 说明 |
+| :--- | :--- | :--- |
+| `mistakes` | `mistakes[]` | 字段基本兼容；小程序额外的 `family_code / ai_detected / user_hint` 会被保留 |
+| `children` | `children[]` | `grade / semester` 与 `current_grade / current_semester` 双写兼容 |
+| `subjects` | `subjects[]` | 学科与知识点词库 |
+| `ai_reports` | `ai_reports[]` | 学情诊断报告 |
+| `daily_progress` | `daily_progress[childId][dateKey]` | 两端结构天然一致 |
+| `ai_config` | `ai_config` | 模型配置；**普通成员读到的 `apiKey` 会被服务端清空**（防泄漏） |
+| — | `chapters[] / papers[]` | 小程序不管理，推送时原样保留，**不会清掉 Web 端章节词库与试卷** |
+
+**同步机制**：
+- 读操作前 `GET /api/state`（3 秒缓存），整包写入本地各集合；
+- 写操作先写本地、再 `PUT /api/state` 带 `expectedRev`；
+- 遇到 **409 冲突**：按 `_id` 合并本地较新记录后自动重推一次；
+- 云端请求失败**绝不阻塞本地录入**，数据留在本机，控制台打印告警。
+
+---
+
+## 六、双口令权限口径（与 Web 端一致）
+
+| 角色 | 能做什么 | 不能做什么 |
+| :--- | :--- | :--- |
+| 普通成员 `USER_TOKEN` | 录入 / 浏览 / 重做 / 编辑 / 删除错题、问 AI、标记已攻克、举一反三、生成诊断报告 | 改孩子档案、学科与知识点词库、章节词库、AI 模型配置、系统设置与备份导入导出 |
+| 管理员 `ADMIN_TOKEN` | 全部 | — |
+
+> 服务端 `PUT /api/state` 对普通成员会用云端值覆盖 `children / subjects / chapters / ai_config`。
+> 因此**在小程序里改孩子档案或模型配置，请使用管理员口令**，否则会「保存成功但下次拉取回滚」。
+> 前端不隐藏管理入口，靠服务端兜底，与 Web 端口径一致。
+
+**AI Key 的两种模式**：
+
+| 模式 | 设置 | Key 存放 | 适用 |
+| :--- | :--- | :--- | :--- |
+| 透传（默认） | 关闭「服务端托管大模型 Key」，在「云端共享大模型配置」填 API Key | 小程序本地 + 请求体经 FC 转发 | 管理员自己手机 |
+| 服务端托管（推荐全家） | 打开开关 | **只在云端 `ai_config.profiles`**，不下发到手机 | 普通成员手机，全家只配一次 |
+
+服务端托管模式走 `/api/ai/chat?profileId`，要求管理员**先在云端保存过含 Key 的模型配置**
+（Web 端「系统设置 → 模型配置 → 推送到云端」，或用管理员口令在小程序设置页保存一次）。
+普通成员拿不到明文 Key，必须走这个模式，否则 AI 识题会提示缺少 Key。
+
+---
+
+## 七、不再需要的东西
+
+- ❌ 微信云开发（CloudBase）环境、云环境 ID `cloud_env_id`
+- ❌ `cloudfunctions/aiProxy`、`cloudfunctions/familyInit` 的部署
+- ❌ 6 个 CloudBase 数据库集合（`families / children / subjects / mistakes / ai_reports / daily_progress`）
+- ❌ 在小程序后台为大模型厂商域名配置合法域名（AI 全部由 FC 转发）
+
+> `cloudfunctions/` 目录与 `project.config.json` 的 `cloudfunctionRoot` 暂时保留以兼容旧工程，
+> 代码已不再引用；确认无回滚需求后可删除。
+
+---
+
+## 八、常见坑速查
+
+| 现象 | 原因 / 处理 |
 | :--- | :--- |
-| `families` | 家庭口令（`family_code`）、共享 `family_id` 与家庭级 AI 配置 |
-| `children` | 孩子档案（姓名、年级、学期） |
-| `subjects` | 学科与知识点词库 |
-| `mistakes` | 错题记录、AI 解析、变式题与复习状态 |
-| `ai_reports` | AI 学情薄弱诊断报告（按孩子与学科缓存） |
-| `daily_progress` | 每日攻克与复习打卡进度 |
-
-> **权限设置建议**：选中每个集合 -> **「权限设置」** -> 选择 **「所有用户可读，仅创建者可读写」** 或 **「自定义安全规则（家庭成员按 `family_code` 读写：`{"read": true, "write": true}`）」**。若全家多个微信共同维护同一份错题本，推荐使用 `{"read": true, "write": true}`（小程序端已按 `family_code` 做数据隔离）。
-
----
-
-## 第 3 步：部署云函数 `aiProxy` 与 `familyInit`
-
-1. 在开发者工具左侧资源管理器中，右键点击 `cloudfunctions` 目录 -> 确认「当前环境」已选中你在第 1 步创建的云环境。
-2. 分别右键点击以下两个云函数目录，选择 **「上传并部署：云端安装依赖」**：
-   - `cloudfunctions/aiProxy`：OpenAI 兼容大模型中转代理（支持阿里云百炼 DashScope、DeepSeek、火山引擎豆包 Ark、小米 MiMo、腾讯混元等），已内置 `timeout: 60` 秒超时配置，无需额外配置小程序合法域名。
-   - `cloudfunctions/familyInit`：用于检测/初始化 6 张数据库集合，并校验或生成家庭共享的 `family_code` 与 `family_id`。
-3. 部署完成后，可在「云开发 -> 云函数」列表中确认 `aiProxy` 的超时时间为 **60 秒**（如未自动生效，手动修改为 60 秒并保存）。
+| `无法连接云端服务：request:fail ...` | 域名没加进 request 合法域名 / 未备案 / 证书失效；或填了 `*.fcapp.run` |
+| 连接测试提示「口令不正确」 | `X-Family-Token` 与服务端 `USER_TOKEN` / `ADMIN_TOKEN` 不一致；注意别带空格 |
+| `/api/health` 返回 `storage: "local"` | 没配 OSS；FC 实例重启后数据会丢，按 `server/DEPLOY_ALIYUN.md` 补 OSS 环境变量 |
+| 普通成员 AI 识题报「请先配置 API Key」 | 服务端清空了 Key；打开「服务端托管大模型 Key」开关 |
+| 改了孩子档案又被还原 | 用的是普通成员口令；换 `ADMIN_TOKEN` |
+| AI 请求 200 但内容为空 | 推理模型输出预算被思考链吃光；两端已自动抬到 6000 并在截断时重试到 12000，仍失败请换非思考模型（见 `server/DEPLOY_ALIYUN.md` 第五节） |
+| 多设备同时录入互相覆盖 | 正常走 409 合并；若持续冲突，点「立即拉取云端」手动同步 |
 
 ---
 
-## 第 4 步：发布「体验版」给全家手机使用
+## 九、发布体验版（家庭自用，0 元）
 
-家庭自用**无需提交微信官方审核**，直接发布「体验版」即可在全家手机上长期使用（体验版支持最多 15 位体验成员，且支持微信云开发与拍照识题）：
+1. 微信开发者工具右上角 **「上传」**，填版本号与备注。
+2. 公众平台 → **版本管理** → 把开发版本 **「选为体验版本」**。
+3. **成员管理 → 体验成员** 添加家人微信号（个人主体最多 15 人）。
+4. 家人扫码打开后，各自在「设置 → 云端服务」填**同一个服务地址 + 普通成员口令**即可共享全部错题本。
 
-1. 在微信开发者工具右上角点击 **「上传」**，填写版本号（如 `1.0.0`）和备注。
-2. 登录 **[微信公众平台](https://mp.weixin.qq.com/)**：
-   - 进入 **「管理 -> 版本管理」**，在「开发版本」中找到刚刚上传的版本，点击右侧下拉菜单选择 **「选为体验版本」**。
-   - 进入 **「管理 -> 成员管理 -> 体验成员」**，点击「添加」，输入爸爸、妈妈、爷爷奶奶等家庭成员的微信号。
-3. 将「版本管理」中的 **体验版二维码** 发送到家庭微信群，家人扫码即可打开小程序。
-4. **多手机同步**：在第一台手机的「设置」中设置一个专属 **家庭口令（`family_code`）** 并配置好大模型 API Key；其他家庭成员手机进入「设置」输入**相同的家庭口令**，即可自动共享全部孩子档案、错题本、AI 配置与学情报表。
+> 家庭自用无需提交微信审核，也无需微信认证（30 元/年）、无需备案小程序本身；
+> 但 **FC 自定义域名的 ICP 备案** 是硬前提（微信要求 request 合法域名已备案）。

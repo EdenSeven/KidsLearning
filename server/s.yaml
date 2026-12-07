@@ -19,7 +19,9 @@ resources:
       cpu: 0.25
       memorySize: 512
       diskSize: 512
-      timeout: 60
+      # 推理模型（hy4-flash / deepseek-reasoner 等）先吐 reasoning_content 再吐正文，
+      # 60s 容易被截断；与小程序 wx.request 的 120s 超时对齐。
+      timeout: 120
       instanceConcurrency: 20
       code: ..
       customRuntimeConfig:

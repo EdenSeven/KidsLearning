@@ -1,33 +1,30 @@
 // 知错智学 Mini Program App Shell
+// 后端为阿里云函数计算 FC（自定义域名 + 双口令），不再依赖微信云开发。
+// 未配置服务地址时，utils/cloud-store.js 自动降级为纯本地存储模式。
+
+const fcClient = require('./utils/fc-client.js');
 
 App({
   onLaunch() {
-    let cloudReady = false;
-    if (typeof wx !== 'undefined' && wx.cloud) {
-      try {
-        const envId = wx.getStorageSync('cloud_env_id') || '';
-        wx.cloud.init({
-          env: envId,
-          traceUser: true
-        });
-        cloudReady = true;
-      } catch (err) {
-        console.warn('[知错智学] wx.cloud.init skipped:', err && err.message ? err.message : err);
-      }
-    }
-
     const familyCode = wx.getStorageSync('family_code') || '';
-    const currentChildId = familyCode ? (wx.getStorageSync(`current_child_id_${familyCode}`) || '') : '';
+    const currentChildId = familyCode
+      ? (wx.getStorageSync(`current_child_id_${familyCode}`) || '')
+      : '';
 
-    this.globalData.cloudReady = cloudReady;
     this.globalData.familyCode = familyCode;
     this.globalData.currentChildId = currentChildId;
+    this.globalData.cloudReady = fcClient.isConfigured();
+    this.globalData.fcBaseUrl = fcClient.getBaseUrl();
+    this.globalData.fcRole = fcClient.getRole();
   },
 
   globalData: {
     familyCode: '',
     currentChildId: '',
     mistakeFilter: null,
-    cloudReady: false
+    // cloudReady 保留字段名以兼容旧代码，含义变为「FC 云端已配置」
+    cloudReady: false,
+    fcBaseUrl: '',
+    fcRole: ''
   }
 });

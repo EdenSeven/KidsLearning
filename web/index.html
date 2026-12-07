@@ -38,7 +38,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=85">
+  <link rel="stylesheet" href="./css/app.css?v=86">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -443,8 +443,8 @@
               <img id="review-crop-thumb" class="review-crop-thumb-hidden" alt="已裁剪识别区域缩略图">
             </div>
 
-            <!-- 错因归纳区 -->
-            <div class="review-section-title"><span class="review-sec-dot"></span>错因归纳</div>
+            <!-- 错因归纳与标准答案区 -->
+            <div class="review-section-title"><span class="review-sec-dot"></span>错因与标准答案</div>
             <div class="review-reason-grid">
               <label class="review-reason-row">
                 <span class="review-reason-label">失分错因</span>
@@ -453,6 +453,10 @@
               <label class="review-reason-row">
                 <span class="review-reason-label">一句话概括</span>
                 <input type="text" id="review-wrong-note" class="text-input" placeholder="选填：简述本题卡壳或出错原因">
+              </label>
+              <label class="review-reason-row review-reason-full">
+                <span class="review-reason-label">标准答案（选填，用于孩子自测判分）</span>
+                <input type="text" id="review-standard-answers" class="text-input" placeholder="单空直接填如 8；多小问用分号隔开，如：平均成绩: 129 下; 人数: 3 人">
               </label>
             </div>
 
@@ -781,6 +785,9 @@
                   </div>
                 </div>
                 <div id="detail-question-md" class="md-content"></div>
+
+                <!-- 互动自测答题区 -->
+                <div id="detail-quiz-box" class="detail-quiz-box"></div>
               </div>
 
               <section id="scratchpad-section" class="detail-block block-scratchpad" hidden aria-labelledby="sec-scratch-heading">
@@ -946,6 +953,10 @@
           <label class="form-field">
             <span>一句话错因概括（选填）</span>
             <input type="text" id="edit-wrong-note" class="text-input">
+          </label>
+          <label class="form-field">
+            <span>标准答案（选填，用于自测判分；多小问用分号 `;` 隔开）</span>
+            <input type="text" id="edit-standard-answers" class="text-input" placeholder="如：8 或 平均成绩: 129 下; 130及以上人数: 3 人">
           </label>
         </div>
       </div>
@@ -1228,6 +1239,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=85"></script>
+  <script type="module" src="./js/app.js?v=86"></script>
 </body>
 </html>

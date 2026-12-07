@@ -1,6 +1,7 @@
-// 知错智学 - AI 服务客户端（通过 CloudBase 云函数 aiProxy 代理转发）
+// 知错智学 - AI 服务客户端（通过阿里云 FC 后端 /api/ai-proxy 或 /api/ai/chat 转发）
 
 const cloudStore = require('./cloud-store.js');
+const fcClient = require('./fc-client.js');
 
 const AI_PRESETS = {
   dashscope: {
@@ -78,21 +79,36 @@ function extractJsonObject(rawText) {
   }
 }
 
+/**
+ * 统一 AI 转发入口。
+ * - 默认：走 FC 的 /api/ai-proxy 透传（小程序本地保存的模型 Key 由服务端代发，绕开合法域名限制）。
+ * - 服务端托管 Key：走 FC 的 /api/ai/chat，小程序完全不接触 API Key（需管理员先在云端保存模型配置）。
+ * 两者都返回上游大模型原始 JSON，与旧云函数 aiProxy 的 result.data 口径一致。
+ */
 async function callAiProxy(payload) {
-  if (typeof wx === 'undefined' || !wx.cloud || typeof wx.cloud.callFunction !== 'function') {
-    throw new Error('云开发环境未初始化，请先在微信开发者工具中绑定云开发环境并部署 aiProxy 云函数');
+  if (!fcClient.isConfigured()) {
+    throw new Error('尚未配置云端服务，请到「设置 → 云端服务」填写服务地址与家庭口令');
   }
-  const res = await wx.cloud.callFunction({
-    name: 'aiProxy',
-    data: payload
-  });
-  const result = res && res.result;
-  if (!result || !result.ok) {
-    const statusText = result && result.status ? ` (${result.status})` : '';
-    const errMsg = (result && result.error) || '云函数 aiProxy 调用失败';
-    throw new Error(`AI 请求失败${statusText}：${errMsg}`);
+  const p = payload || {};
+  const isChat = !p.action || p.action === 'chat';
+
+  if (isChat && fcClient.getServerAi()) {
+    const cfg = await cloudStore.getAiConfig();
+    const profileId = (cfg && cfg.activeProfileId) || '';
+    if (!profileId) {
+      throw new Error('服务端托管模式需要先由管理员在云端保存一份模型配置（含 API Key）');
+    }
+    return fcClient.aiChat({
+      profileId,
+      model: p.model,
+      modelType: p.modelType || 'text',
+      messages: p.messages,
+      maxTokens: p.maxTokens,
+      jsonMode: p.jsonMode
+    });
   }
-  return result.data;
+
+  return fcClient.aiProxy(p);
 }
 
 // 推理模型（混元 hy4-flash、DeepSeek reasoner 等）先输出 reasoning_content 再输出正文 content。
@@ -103,7 +119,8 @@ const MAX_OUTPUT_TOKENS = 12000;
 const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
 
 async function callChatCompletion({ apiUrl, apiKey, model, messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
-  if (!apiUrl || !apiKey || !model) {
+  const serverManaged = fcClient.getServerAi();
+  if (!apiUrl || !model || (!serverManaged && !apiKey)) {
     throw new Error('请先在「家庭与设置」配置大模型 API 地址、API Key 和模型名称');
   }
   // max_tokens 只是上限，普通模型不受影响；推理模型需要额外预算才能写完 JSON。
@@ -143,7 +160,8 @@ async function callChatCompletion({ apiUrl, apiKey, model, messages, jsonMode = 
 
 async function getActiveCredentials() {
   const cfg = await cloudStore.getAiConfig();
-  if (!cfg.apiUrl || !cfg.apiKey || !cfg.activeModel) {
+  const serverManaged = fcClient.getServerAi();
+  if (!cfg.apiUrl || !cfg.activeModel || (!serverManaged && !cfg.apiKey)) {
     throw new Error('尚未配置可用的大模型，请前往「家庭与设置」新增并启用模型配置');
   }
   return cfg;

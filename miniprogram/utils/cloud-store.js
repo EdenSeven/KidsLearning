@@ -1,5 +1,7 @@
-// 知错智学 - CloudBase 云数据库 + 本地缓存双模数据仓库
+// 知错智学 - 阿里云 FC 整包云同步 + 本地缓存双模数据仓库
 // 空白启动原则：仅预置基础学科词典，零示例孩子、零示例错题
+
+const fcClient = require('./fc-client.js');
 
 const DEFAULT_SUBJECTS = [
   {
@@ -154,8 +156,10 @@ function setStorage(key, value) {
 }
 
 function getLocalScopeKey(collection) {
-  const fc = getFamilyCode() || '_local';
-  return `zczx_${fc}_${collection}`;
+  // 已连接 FC 时云端是单一家庭库，本地缓存统一落到 _fc，
+  // 避免切换 family_code 后用空缓存把云端整包数据覆盖清空。
+  const scope = fcClient.isConfigured() ? '_fc' : (getFamilyCode() || '_local');
+  return `zczx_${scope}_${collection}`;
 }
 
 function readLocalList(collection) {
@@ -167,52 +171,176 @@ function writeLocalList(collection, list) {
   setStorage(getLocalScopeKey(collection), Array.isArray(list) ? list : []);
 }
 
-function getCloudDb() {
-  try {
-    if (typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.database === 'function') {
-      return wx.cloud.database();
-    }
-  } catch (e) {}
-  return null;
+// ==================== FC 云端整包同步适配 ====================
+// FC 后端（server/index.js）以 /api/state 读写整包 db.json，字段与 Web 端 store.js 一致：
+//   children / subjects / chapters / mistakes / ai_reports / papers / daily_progress / ai_config
+// 小程序端仍按「本地集合缓存」组织数据，这里负责两端结构映射 + rev 乐观锁 + 409 合并重试。
+
+const PULL_TTL_MS = 3000;
+let lastPullAt = 0;
+let lastRemoteDb = null;
+let pulling = null;
+
+function normalizeDb(raw) {
+  const db = raw && typeof raw === 'object' ? raw : {};
+  return {
+    version: Number(db.version || 2),
+    children: Array.isArray(db.children) ? db.children : [],
+    subjects: Array.isArray(db.subjects) ? db.subjects : [],
+    chapters: Array.isArray(db.chapters) ? db.chapters : [],
+    mistakes: Array.isArray(db.mistakes) ? db.mistakes : [],
+    ai_reports: Array.isArray(db.ai_reports) ? db.ai_reports : [],
+    papers: Array.isArray(db.papers) ? db.papers : [],
+    daily_progress:
+      db.daily_progress && typeof db.daily_progress === 'object' ? db.daily_progress : {},
+    ai_config: db.ai_config && typeof db.ai_config === 'object' ? db.ai_config : null,
+    __raw: db
+  };
 }
 
-async function fetchAllCloudDocs(collectionName, whereObj, orderField, orderDir) {
-  const db = getCloudDb();
-  if (!db) return null;
-  const col = db.collection(collectionName);
-  const all = [];
-  const batchSize = 20;
-  const maxBatches = 25;
-
-  for (let i = 0; i < maxBatches; i += 1) {
-    let query = col.where(whereObj || {});
-    if (orderField) {
-      query = query.orderBy(orderField, orderDir || 'desc');
-    }
-    const res = await query.skip(i * batchSize).limit(batchSize).get();
-    const batch = Array.isArray(res && res.data) ? res.data : [];
-    all.push(...batch);
-    if (batch.length < batchSize) break;
+// 服务端对普通成员（USER_TOKEN）返回 ai_config 时会清空 apiKey 防泄漏，
+// 直接覆盖本地会把管理员在这台手机上保存的 Key 洗掉，这里按 id 合并保留。
+function mergeAiConfig(remoteCfg, localCfg) {
+  if (!remoteCfg) return localCfg;
+  if (!localCfg) return remoteCfg;
+  const merged = Object.assign({}, localCfg, remoteCfg);
+  const localProfiles = Array.isArray(localCfg.profiles) ? localCfg.profiles : [];
+  const remoteProfiles = Array.isArray(remoteCfg.profiles) ? remoteCfg.profiles : [];
+  if (remoteProfiles.length > 0) {
+    merged.profiles = remoteProfiles.map((p) => {
+      const hit = localProfiles.find((x) => x && x.id === p.id);
+      return hit && hit.apiKey && !p.apiKey ? Object.assign({}, p, { apiKey: hit.apiKey }) : p;
+    });
+  } else if (localProfiles.length > 0) {
+    merged.profiles = localProfiles;
   }
-  return all;
+  if (localCfg.apiKey && !merged.apiKey) merged.apiKey = localCfg.apiKey;
+  return merged;
 }
 
-async function tryCloudCall(fn) {
-  const db = getCloudDb();
-  if (!db) return { ok: false, skipped: true };
+function applyDbToLocal(db) {
+  writeLocalList('subjects', db.subjects);
+  writeLocalList('children', db.children);
+  writeLocalList('mistakes', db.mistakes);
+  writeLocalList('ai_reports', db.ai_reports);
+  setStorage(getLocalScopeKey('daily_progress'), db.daily_progress);
+  setStorage(
+    getLocalScopeKey('ai_config'),
+    mergeAiConfig(db.ai_config, getStorage(getLocalScopeKey('ai_config'), null))
+  );
+  // 小程序不管理章节词库与试卷，仅原样缓存，推送时回写避免清掉 Web 端数据
+  setStorage(getLocalScopeKey('chapters'), db.chapters);
+  setStorage(getLocalScopeKey('papers'), db.papers);
+}
+
+function collectDbFromLocal(remote) {
+  const base = remote && typeof remote === 'object' ? Object.assign({}, remote) : {};
+  base.version = Number(base.version || 2);
+  base.children = readLocalList('children');
+  base.subjects = readLocalList('subjects');
+  base.mistakes = readLocalList('mistakes');
+  base.ai_reports = readLocalList('ai_reports');
+  base.daily_progress = getStorage(getLocalScopeKey('daily_progress'), {}) || {};
+  const aiCfg = getStorage(getLocalScopeKey('ai_config'), null);
+  if (aiCfg) base.ai_config = aiCfg;
+  // chapters / papers 保留云端原值（Object.assign 已带入），小程序不覆盖
+  return base;
+}
+
+function mergeById(remoteArr, localArr) {
+  const map = new Map();
+  for (const item of Array.isArray(remoteArr) ? remoteArr : []) {
+    if (item && item._id) map.set(item._id, item);
+  }
+  const ts = (o) => Number((o && (o.updated_at || o.created_at)) || 0);
+  for (const item of Array.isArray(localArr) ? localArr : []) {
+    if (!item || !item._id) continue;
+    const other = map.get(item._id);
+    if (!other || ts(item) > ts(other)) map.set(item._id, item);
+  }
+  return Array.from(map.values());
+}
+
+/** 首次连接 FC 时，把旧本地空间（family_code / _local）的缓存搬到 _fc，避免"连上云端后旧数据不见" */
+function migrateLegacyLocalCache() {
+  const legacy = getFamilyCode() || '_local';
+  const names = ['subjects', 'children', 'mistakes', 'ai_reports', 'daily_progress', 'ai_config', 'chapters', 'papers'];
+  for (const name of names) {
+    const oldKey = `zczx_${legacy}_${name}`;
+    const newKey = getLocalScopeKey(name);
+    if (oldKey === newKey) continue;
+    const oldVal = getStorage(oldKey, null);
+    const newVal = getStorage(newKey, null);
+    const isEmpty =
+      newVal === null || newVal === '' ||
+      (Array.isArray(newVal) && newVal.length === 0) ||
+      (!Array.isArray(newVal) && newVal && typeof newVal === 'object' && Object.keys(newVal).length === 0);
+    if (isEmpty && oldVal !== null && oldVal !== '') setStorage(newKey, oldVal);
+  }
+}
+
+/** 读操作前置：把云端整包数据同步进本地缓存（3 秒内复用，避免列表页频繁打网络） */
+async function pullFromFc(force) {
+  if (!fcClient.isConfigured()) return false;
+  const now = Date.now();
+  if (!force && lastRemoteDb && now - lastPullAt < PULL_TTL_MS) return true;
+  if (pulling) return pulling;
+  pulling = (async () => {
+    try {
+      const state = await fcClient.getState();
+      let db = normalizeDb(state.data);
+      if (!state.data) {
+        // 云端首次为空：把本机数据（含刚迁移的旧缓存）初始化推上云，与 Web 端首次行为一致
+        const initDb = collectDbFromLocal(db.__raw);
+        await fcClient.putState(initDb, state.rev);
+        db = normalizeDb(initDb);
+      }
+      lastRemoteDb = db.__raw;
+      applyDbToLocal(db);
+      lastPullAt = Date.now();
+      return true;
+    } catch (err) {
+      // 离线时静默降级为本地缓存，不阻塞页面渲染
+      console.warn('[知错智学] 云端拉取失败，使用本地缓存：', err && err.message ? err.message : err);
+      return false;
+    } finally {
+      pulling = null;
+    }
+  })();
+  return pulling;
+}
+
+/** 写操作后置：把本地各集合打包成整包 db 推送到云端；409 时按 _id 合并后重试一次 */
+async function pushToFc() {
+  if (!fcClient.isConfigured()) return { ok: false, skipped: true };
   try {
-    const data = await fn(db);
-    return { ok: true, data };
+    let remote = lastRemoteDb;
+    let rev = fcClient.getRev();
+    if (!remote) {
+      const state = await fcClient.getState();
+      remote = state.data;
+      rev = state.rev;
+    }
+    const db = collectDbFromLocal(remote);
+    let res = await fcClient.putState(db, rev);
+    if (res.conflict) {
+      const current = normalizeDb(res.data);
+      for (const key of ['children', 'subjects', 'mistakes', 'ai_reports']) {
+        db[key] = mergeById(current[key], db[key]);
+      }
+      res = await fcClient.putState(db, res.currentRev);
+      if (res.conflict) return { ok: false, conflict: true };
+      lastRemoteDb = db;
+    } else {
+      lastRemoteDb = db;
+    }
+    lastPullAt = Date.now();
+    return { ok: true, rev: res.rev };
   } catch (err) {
+    // 云端失败绝不阻塞本地录入：调用方已经写好了本地缓存
+    console.warn('[知错智学] 云端同步失败（数据已保留在本机）：', err && err.message ? err.message : err);
     return { ok: false, error: err };
   }
-}
-
-function stripSystemFields(obj) {
-  const copy = Object.assign({}, obj);
-  delete copy._id;
-  delete copy._openid;
-  return copy;
 }
 
 // ==================== 家庭空间与当前孩子 ====================
@@ -235,16 +363,8 @@ async function setFamilyCode(code) {
     }
   } catch (e) {}
 
-  if (clean && typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.callFunction === 'function') {
-    try {
-      await wx.cloud.callFunction({
-        name: 'familyInit',
-        data: { familyCode: clean }
-      });
-    } catch (err) {
-      // 未部署云函数或未绑定云环境时静默降级为本地模式
-    }
-  }
+  // FC 模式下云端为单一家庭库（与 Web 端共享），不再需要 familyInit 云函数；
+  // family_code 仍保留，仅用于本机缓存分区，方便离线时多空间隔离。
   return clean;
 }
 
@@ -273,14 +393,7 @@ function setCurrentChildId(id) {
 // ==================== 学科字典 ====================
 
 async function getSubjects() {
-  const fc = getFamilyCode();
-  if (fc) {
-    const cloud = await tryCloudCall(() => fetchAllCloudDocs('subjects', { family_code: fc }, 'sort', 'asc'));
-    if (cloud.ok && Array.isArray(cloud.data) && cloud.data.length > 0) {
-      writeLocalList('subjects', cloud.data);
-      return clone(cloud.data).sort((a, b) => (a.sort || 0) - (b.sort || 0));
-    }
-  }
+  await pullFromFc();
   const local = readLocalList('subjects');
   if (local.length > 0) {
     return clone(local).sort((a, b) => (a.sort || 0) - (b.sort || 0));
@@ -303,15 +416,7 @@ function normalizeChild(doc) {
 }
 
 async function getChildren() {
-  const fc = getFamilyCode();
-  if (fc) {
-    const cloud = await tryCloudCall(() => fetchAllCloudDocs('children', { family_code: fc }, 'sort', 'asc'));
-    if (cloud.ok && Array.isArray(cloud.data)) {
-      const list = cloud.data.map(normalizeChild);
-      writeLocalList('children', list);
-      return list;
-    }
-  }
+  await pullFromFc();
   return readLocalList('children')
     .map(normalizeChild)
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
@@ -343,9 +448,7 @@ async function addChild(input) {
     setCurrentChildId(created._id);
   }
 
-  if (fc) {
-    await tryCloudCall((db) => db.collection('children').add({ data: created }));
-  }
+  await pushToFc();
   return created;
 }
 
@@ -365,11 +468,7 @@ async function updateChild(id, patch) {
   list[idx] = updated;
   writeLocalList('children', list);
 
-  if (fc) {
-    await tryCloudCall((db) =>
-      db.collection('children').doc(id).update({ data: stripSystemFields(updated) })
-    );
-  }
+  await pushToFc();
   return updated;
 }
 
@@ -383,23 +482,14 @@ async function deleteChild(id) {
     setCurrentChildId(next[0] ? next[0]._id : '');
   }
 
-  if (fc) {
-    await tryCloudCall((db) => db.collection('children').doc(id).remove());
-  }
+  await pushToFc();
   return { ok: true };
 }
 
 // ==================== 错题主表 ====================
 
 async function loadAllMistakes() {
-  const fc = getFamilyCode();
-  if (fc) {
-    const cloud = await tryCloudCall(() => fetchAllCloudDocs('mistakes', { family_code: fc }, 'created_at', 'desc'));
-    if (cloud.ok && Array.isArray(cloud.data)) {
-      writeLocalList('mistakes', cloud.data);
-      return cloud.data;
-    }
-  }
+  await pullFromFc();
   return readLocalList('mistakes').sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
 }
 
@@ -420,13 +510,7 @@ async function getMistakes(filter) {
 
 async function getMistakeById(id) {
   if (!id) return null;
-  const fc = getFamilyCode();
-  if (fc) {
-    const cloud = await tryCloudCall((db) => db.collection('mistakes').doc(id).get());
-    if (cloud.ok && cloud.data && cloud.data.data) {
-      return cloud.data.data;
-    }
-  }
+  await pullFromFc();
   const all = readLocalList('mistakes');
   return all.find((m) => m._id === id) || null;
 }
@@ -466,36 +550,14 @@ async function addMistake(data) {
   all.unshift(record);
   writeLocalList('mistakes', all);
 
-  if (fc) {
-    await tryCloudCall((db) => db.collection('mistakes').add({ data: record }));
-  }
+  await pushToFc();
   return record;
 }
 
 // ==================== 每日进步足迹 ====================
 
 async function loadChildDailyProgress(childId) {
-  const fc = getFamilyCode();
-  if (fc && childId) {
-    const cloud = await tryCloudCall(() =>
-      fetchAllCloudDocs('daily_progress', { family_code: fc, child_id: childId })
-    );
-    if (cloud.ok && Array.isArray(cloud.data)) {
-      const map = {};
-      for (const item of cloud.data) {
-        if (item.date_key) {
-          map[item.date_key] = {
-            mastered: Number(item.mastered || 0),
-            reviewed: Number(item.reviewed || 0)
-          };
-        }
-      }
-      const localAll = getStorage(getLocalScopeKey('daily_progress'), {}) || {};
-      localAll[childId] = map;
-      setStorage(getLocalScopeKey('daily_progress'), localAll);
-      return map;
-    }
-  }
+  await pullFromFc();
   const localAll = getStorage(getLocalScopeKey('daily_progress'), {}) || {};
   return localAll[childId] || {};
 }
@@ -518,35 +580,7 @@ async function recordDailyProgress(childId, deltas) {
   localAll[childId][dateKey] = nextEntry;
   setStorage(getLocalScopeKey('daily_progress'), localAll);
 
-  if (fc) {
-    const docId = `dp_${fc}_${childId}_${dateKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-    await tryCloudCall(async (db) => {
-      const col = db.collection('daily_progress');
-      const existing = await col.where({ family_code: fc, child_id: childId, date_key: dateKey }).get();
-      const hit = existing && Array.isArray(existing.data) && existing.data[0];
-      if (hit) {
-        await col.doc(hit._id).update({
-          data: {
-            mastered: Math.max(0, Number(hit.mastered || 0) + masteredDelta),
-            reviewed: Math.max(0, Number(hit.reviewed || 0) + reviewedDelta),
-            updated_at: Date.now()
-          }
-        });
-      } else {
-        await col.add({
-          data: {
-            _id: docId,
-            family_code: fc,
-            child_id: childId,
-            date_key: dateKey,
-            mastered: Math.max(0, masteredDelta),
-            reviewed: Math.max(0, reviewedDelta),
-            updated_at: Date.now()
-          }
-        });
-      }
-    });
-  }
+  // 云端同步由调用方（updateMistake）统一 pushToFc，避免一次操作产生两次 PUT
 }
 
 async function updateMistake(id, patch) {
@@ -572,16 +606,11 @@ async function updateMistake(id, patch) {
   all[idx] = next;
   writeLocalList('mistakes', all);
 
-  if (fc) {
-    await tryCloudCall((db) =>
-      db.collection('mistakes').doc(id).update({ data: stripSystemFields(next) })
-    );
-  }
-
   if (masteredDelta > 0 || reviewedDelta > 0) {
     await recordDailyProgress(prev.child_id, { masteredDelta, reviewedDelta });
   }
 
+  await pushToFc();
   return next;
 }
 
@@ -591,9 +620,7 @@ async function deleteMistake(id) {
   const next = all.filter((m) => m._id !== id);
   writeLocalList('mistakes', next);
 
-  if (fc) {
-    await tryCloudCall((db) => db.collection('mistakes').doc(id).remove());
-  }
+  await pushToFc();
   return { ok: true };
 }
 
@@ -601,23 +628,7 @@ async function deleteMistake(id) {
 
 async function getLatestAiReport(childId, subjectId) {
   const targetSubj = subjectId || 'all';
-  const fc = getFamilyCode();
-  if (fc && childId) {
-    const cloud = await tryCloudCall(() =>
-      fetchAllCloudDocs(
-        'ai_reports',
-        { family_code: fc, child_id: childId, subject_id: targetSubj },
-        'created_at',
-        'desc'
-      )
-    );
-    if (cloud.ok && Array.isArray(cloud.data)) {
-      if (cloud.data.length > 0) {
-        return cloud.data[0];
-      }
-      return null;
-    }
-  }
+  await pullFromFc();
   const local = readLocalList('ai_reports');
   const matched = local
     .filter((r) => r.child_id === childId && (r.subject_id || 'all') === targetSubj)
@@ -647,19 +658,7 @@ async function saveAiReport(report) {
   local.unshift(saved);
   writeLocalList('ai_reports', local.slice(0, 30));
 
-  if (fc) {
-    await tryCloudCall(async (db) => {
-      const col = db.collection('ai_reports');
-      const existing = await col
-        .where({ family_code: fc, child_id: saved.child_id, subject_id: targetSubj })
-        .get();
-      const docs = (existing && existing.data) || [];
-      for (const d of docs) {
-        await col.doc(d._id).remove();
-      }
-      await col.add({ data: saved });
-    });
-  }
+  await pushToFc();
   return saved;
 }
 
@@ -793,50 +792,14 @@ async function getDashboardStats(opts) {
 async function persistAiConfig(nextCfg) {
   const normalized = normalizeAiConfig(nextCfg);
   setStorage(getLocalScopeKey('ai_config'), normalized);
-
-  const fc = getFamilyCode();
-  if (fc) {
-    await tryCloudCall(async (db) => {
-      const col = db.collection('families');
-      const existing = await col.where({ family_code: fc }).get();
-      const hit = existing && Array.isArray(existing.data) && existing.data[0];
-      if (hit) {
-        await col.doc(hit._id).update({
-          data: {
-            ai_config: normalized,
-            updated_at: Date.now()
-          }
-        });
-      } else {
-        await col.add({
-          data: {
-            family_code: fc,
-            ai_config: normalized,
-            created_at: Date.now(),
-            updated_at: Date.now()
-          }
-        });
-      }
-    });
-  }
+  // 注意：普通成员（USER_TOKEN）写入时服务端会以云端值覆盖 ai_config，
+  // 管理模型配置需使用管理员口令（ADMIN_TOKEN）。
+  await pushToFc();
   return normalized;
 }
 
 async function getAiConfig() {
-  const fc = getFamilyCode();
-  if (fc) {
-    const cloud = await tryCloudCall((db) =>
-      db.collection('families').where({ family_code: fc }).get()
-    );
-    if (cloud.ok && cloud.data && Array.isArray(cloud.data.data) && cloud.data.data[0]) {
-      const fam = cloud.data.data[0];
-      if (fam.ai_config) {
-        const normalized = normalizeAiConfig(fam.ai_config);
-        setStorage(getLocalScopeKey('ai_config'), normalized);
-        return normalized;
-      }
-    }
-  }
+  await pullFromFc();
   const local = getStorage(getLocalScopeKey('ai_config'), null);
   return normalizeAiConfig(local);
 }
@@ -934,5 +897,11 @@ module.exports = {
   getAiConfig,
   saveAiProfile,
   deleteAiProfile,
-  selectAiModel
+  selectAiModel,
+  // 供设置页「立即同步」使用：先迁移旧本地缓存，再强制拉取
+  syncFromCloud: async (force) => {
+    migrateLegacyLocalCache();
+    return pullFromFc(force !== false);
+  },
+  syncToCloud: () => pushToFc()
 };
