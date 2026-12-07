@@ -2619,9 +2619,51 @@ dialog::backdrop {
 .crop-bottom-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   align-items: center;
   justify-content: flex-end;
+  margin-top: 4px;
+}
+
+/* 裁剪页是整条录入链路的主操作：把「识别选中区域」放大成醒目的主 CTA。
+   保持项目克制的系统蓝风格（纯色 + 柔和投影），不加渐变/霓虹发光。 */
+.crop-bottom-row .btn {
+  padding: 12px 22px;
+  font-size: 15px;
+}
+
+#btn-submit-crop {
+  min-width: 220px;
+  padding: 14px 32px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 12px;
+  background: var(--accent);
+  box-shadow: 0 6px 18px rgba(10, 132, 255, 0.28);
+  transition: transform 0.16s var(--ease-apple), box-shadow 0.2s var(--ease-apple), filter 0.18s var(--ease-apple);
+}
+
+#btn-submit-crop:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(10, 132, 255, 0.36);
+}
+
+#btn-submit-crop:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+#btn-submit-crop:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
+/* 窄屏让主按钮占满一行，更醒目也更易点 */
+@media (max-width: 520px) {
+  #btn-submit-crop {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .review-thumb-row {
