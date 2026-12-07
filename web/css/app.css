@@ -371,10 +371,17 @@ button {
   }
 
   .desktop-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    margin-bottom: 10px;
+    margin: 0 -40px 22px;
+    padding: 12px 40px;
+    background: var(--bg-glass-nav);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
   }
 
   .global-child-select {
@@ -511,7 +518,7 @@ button {
   }
 
   .app-main {
-    padding: 18px 40px 56px;
+    padding: 0 40px 56px;
     min-width: 0;
   }
 }

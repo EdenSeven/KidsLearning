@@ -116,3 +116,31 @@ has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header ...
 | 直连大模型 API 模式 | 浏览器本地 | ⚠️ 仅在「同源后端」或「已填服务地址」时可用；纯静态直连必然被 CORS 拦截 |
 
 > 未配置服务地址时，前端会给出可操作的中文提示，而不是抛一句裸 CORS 报错。本地开发用 `server/dev-server.js`（8765）自带 `/api/ai-proxy`，同源直连失败会自动回退到它。
+
+---
+
+## 五、推理模型「请求成功但返回空内容」
+
+### 现象
+用混元 `hy4-flash`（腾讯 TokenHub `https://tokenhub.tencentmaas.com/v1`）等**推理模型**识别错题时，接口返回 200，但 `choices[0].message.content` 是空字符串，前端拿不到识别结果。响应里通常是：
+
+```json
+{
+  "choices": [{ "finish_reason": "length", "message": { "content": "", "reasoning_content": "（长篇思考过程）" } }],
+  "usage": { "completion_tokens": 2000, "completion_tokens_details": { "reasoning_tokens": 2000 } }
+}
+```
+
+### 根因
+推理模型会先输出 `reasoning_content`（思考链）再输出正文 `content`。若 `max_tokens` 给得太小（旧版识别任务只给 2000），**2000 token 全部被思考链吃光**，`finish_reason` 变成 `length`，模型还没开始写 JSON 就被截断。这不是 CORS、不是 Key 失效、也不是服务端故障 —— 请求本身是成功的。
+
+### 当前处理（Web 端 + 小程序端一致）
+1. 所有 `jsonMode` 结构化任务（识别错题、举一反三、诊断报告等）的输出预算**自动抬到至少 6000**；`max_tokens` 只是上限，普通模型不会因此多消耗 token。
+2. 若仍出现 `finish_reason === 'length'` 且正文为空（或 JSON 被截断），**自动加大预算重试一次**（上限 12000）。
+3. 两次都失败才报错，并给出可操作提示：换用非思考模型（如 `qwen-plus` / `hunyuan-turbos-latest`）或缩小裁剪范围。
+4. 连通性测试（`testAiConnection`）保留「有 `reasoning_content` 即视为连通」，不触发重试。
+
+### 建议
+- 结构化 JSON 抽取任务优先用**非思考 / 快模型**（`qwen-plus`、`hunyuan-turbos-latest`、`mimo-v2.6-flash`），更快更省，也不会把预算浪费在思考链上。
+- 推理模型 + 6000~12000 token 生成可能接近 60 秒超时上限；若频繁超时，请换模型而非继续加大预算。
+- `AI_PRESETS` 已内置 **腾讯 TokenHub** 模板（Web 端「选择常用厂商模板」/ 小程序「家庭与设置」），无需再手填 URL；模型名以控制台实际可用列表为准。
