@@ -147,6 +147,10 @@ button {
   flex-direction: column;
 }
 
+.desktop-topbar {
+  display: none;
+}
+
 .mobile-topbar {
   position: sticky;
   top: 0;
@@ -321,15 +325,24 @@ button {
     border: 1px solid var(--border-strong);
   }
 
+  .desktop-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: 10px;
+  }
+
   .global-child-select {
-    width: 100%;
+    width: auto;
+    min-width: 148px;
     border: 1px solid var(--border);
     background: var(--bg-card);
-    border-radius: 8px;
-    padding: 7px 10px;
+    border-radius: 999px;
+    padding: 6px 14px;
     font-size: 13px;
     font-weight: 500;
     color: var(--text-main);
+    cursor: pointer;
   }
 
   .global-child-select:focus {
@@ -446,7 +459,7 @@ button {
   }
 
   .app-main {
-    padding: 30px 40px 56px;
+    padding: 18px 40px 56px;
     min-width: 0;
   }
 }
@@ -3306,7 +3319,8 @@ dialog.modal-dialog::backdrop {
 }
 
 .app-shell.is-detail-fullscreen .app-nav,
-.app-shell.is-detail-fullscreen .mobile-topbar {
+.app-shell.is-detail-fullscreen .mobile-topbar,
+.app-shell.is-detail-fullscreen .desktop-topbar {
   display: none;
 }
 

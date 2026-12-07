@@ -2,6 +2,23 @@
 
 import { store } from './store.js';
 
+// GitHub Pages 等纯静态站点无法在浏览器里直连第三方大模型 API：
+// 带 Authorization 的请求必然触发 CORS 预检，而多数大模型网关不返回 Access-Control-Allow-Origin。
+// 项目自带的 /api/ai-proxy（server/index.js、dev-server.js）即为解决此问题，
+// 在「系统设置 → 数据备份与云端同步」填入服务端地址即可启用。
+const CORS_PROXY_HINT = '静态站点（如 GitHub Pages）无法在浏览器里直连大模型 API（CORS 限制）。请在「系统设置 → 数据备份与云端同步」填写服务端接口地址并用家庭口令解锁，或切换到「云端托管代理模式 / 本地演示模式」。';
+const AUTH_HINT = '服务端 AI 代理需要家庭口令：请在「系统设置 → 数据备份与云端同步」填写口令并解锁后重试。';
+
+function proxyAiRequest(apiBase, { targetUrl, method = 'POST', apiKey, payload, signal } = {}) {
+  return fetch(`${apiBase}/api/ai-proxy`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetUrl, method, apiKey, payload }),
+    ...(signal ? { signal } : {})
+  });
+}
+
 export const AI_PRESETS = {
   dashscope: {
     label: '阿里云百炼（通义千问）',
