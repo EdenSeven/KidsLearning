@@ -250,6 +250,9 @@
             <button type="button" class="u-tab" data-status="mastered">
               已攻克 <span class="u-count" id="count-mastered">0</span>
             </button>
+            <button type="button" class="u-tab" data-status="papers">
+              已组试卷 <span class="u-count" id="count-papers">0</span>
+            </button>
           </div>
 
           <div class="filter-controls-minimal">
@@ -982,6 +985,44 @@
       <footer class="dialog-footer">
         <button type="button" class="btn btn-secondary" data-close-dialog="dialog-print">关闭</button>
         <button type="button" class="btn btn-primary" id="btn-do-print">打印 / 另存 PDF</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ==================== 弹窗 5: 试卷批改与拍照 AI 阅卷 ==================== -->
+  <dialog id="dialog-grade-paper" class="modal-dialog modal-detail" closedby="any" aria-labelledby="grade-dialog-title">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <div>
+          <h1 id="grade-dialog-title" class="dialog-title">批改已组试卷</h1>
+          <p class="card-sub" id="grade-paper-meta" style="margin-top:2px;"></p>
+        </div>
+        <button type="button" class="icon-close-btn" data-close-dialog="dialog-grade-paper" aria-label="关闭">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </header>
+      <div class="dialog-body">
+        <div class="grade-upload-bar">
+          <div class="grade-upload-info">
+            <strong>拍照 AI 自动批改（或下方手动逐题勾选）</strong>
+            <span id="grade-ai-status">拍下孩子做完的纸质试卷，AI 会对照原题和答案自动判定对错。</span>
+          </div>
+          <div class="grade-upload-actions">
+            <label class="btn btn-primary btn-sm">
+              <input type="file" id="input-grade-camera" accept="image/*" capture="environment" hidden>
+              📷 拍照批改
+            </label>
+            <label class="btn btn-secondary btn-sm">
+              <input type="file" id="input-grade-album" accept="image/*" hidden>
+              🖼️ 选图批改
+            </label>
+          </div>
+        </div>
+        <div id="grade-paper-list" class="grade-paper-list"></div>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-secondary" data-close-dialog="dialog-grade-paper">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-grade-paper">确认同步批改结果</button>
       </footer>
     </div>
   </dialog>

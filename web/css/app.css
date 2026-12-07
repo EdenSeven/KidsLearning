@@ -4448,6 +4448,169 @@ dialog.modal-dialog::backdrop {
   flex-shrink: 0;
 }
 
+/* ==================== 已组试卷记录与 AI 批改弹窗 ==================== */
+.paper-record-card {
+  position: relative;
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.paper-record-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.paper-record-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.paper-record-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.paper-status-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.paper-status-badge.is-pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber);
+}
+
+.paper-status-badge.is-graded {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--emerald);
+}
+
+.paper-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.grade-upload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.grade-upload-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.grade-upload-info strong {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.grade-upload-info span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.grade-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.grade-paper-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.grade-q-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.grade-q-main {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.grade-q-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.grade-q-ai-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.grade-toggle-group {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.grade-toggle-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border-radius: 9px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+
+.grade-toggle-btn.is-correct.is-active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
+.grade-toggle-btn.is-wrong.is-active {
+  background: var(--rose-soft);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+
 .reports-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

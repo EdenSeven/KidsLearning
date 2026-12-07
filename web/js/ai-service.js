@@ -872,3 +872,66 @@ export async function askMistakeTutor({ mistake, promptType = 'custom', customQu
     messages
   });
 }
+
+/**
+ * 5. 组卷拍照 AI 批改：对照原卷题干与参考答案逐题判断对错
+ */
+export async function gradePaperImage({ imageDataUrl, paperTitle, questions = [] }) {
+  const cfg = store.getAiConfig();
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
+    await delay(1000);
+    return {
+      results: questions.map((q, idx) => ({
+        index: idx + 1,
+        mistake_id: q.mistake_id,
+        is_correct: idx % 2 === 0,
+        student_answer: idx % 2 === 0 ? '演示识别：作答正确' : '演示识别：答案有偏差',
+        ai_comment: idx % 2 === 0 ? '步骤清晰，结果正确' : '思路偏差，建议再核对一次条件'
+      }))
+    };
+  }
+
+  const refList = questions
+    .map((q, idx) => `第 ${idx + 1} 题（ID: ${q.mistake_id}）：\n题干：${q.question}\n参考答案/解析：${q.answer || '请自行根据题干判断'}`)
+    .join('\n\n');
+
+  const prompt = `你是一名耐心的中小学阅卷老师。家长打印了试卷「${paperTitle || '错题巩固练习卷'}」，孩子在纸上写完后拍照上传。
+请仔细辨认图片中孩子每道题的作答过程与最终答案，对照下方参考题目与答案，逐题判断对错。
+
+【本卷题目与参考答案】
+${refList}
+
+请严格返回如下 JSON 格式（不要输出多余解释）：
+{
+  "results": [
+    {
+      "index": 1,
+      "mistake_id": "对应的ID",
+      "is_correct": true,
+      "student_answer": "孩子在纸上写的答案简述",
+      "ai_comment": "15字以内的批改评语或错因提示"
+    }
+  ]
+}
+注意：如果图片中某道题空白未作答或明显算错，is_correct 为 false；若无法辨认，也先给 false 并注明“未看清，请家长核对”。`;
+
+  const raw = await callOpenAICompatible({
+    apiUrl: cfg.apiUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.visionModel || cfg.textModel,
+    modelType: 'vision',
+    jsonMode: true,
+    maxTokens: 1800,
+    timeoutMs: 90000,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: imageDataUrl } }
+        ]
+      }
+    ]
+  });
+  return extractJsonObject(raw);
+}

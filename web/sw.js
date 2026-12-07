@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kids-mistakes-v79';
+const CACHE_NAME = 'kids-mistakes-v80';
 const ASSETS = [
   './',
   './index.html',

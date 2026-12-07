@@ -18,7 +18,8 @@ import {
   recognizeMistakeImage,
   generateWeaknessDiagnosis,
   generateMoreVariant,
-  askMistakeTutor
+  askMistakeTutor,
+  gradePaperImage
 } from './ai-service.js';
 import {
   compressImageFile,
@@ -388,6 +389,9 @@ function renderMistakesPage() {
 
   document.getElementById('count-pending').textContent = String(pendingAll.length);
   document.getElementById('count-mastered').textContent = String(masteredAll.length);
+  const papers = store.getPapers(state.currentChildId);
+  const countPapersEl = document.getElementById('count-papers');
+  if (countPapersEl) countPapersEl.textContent = String(papers.length);
   document.querySelectorAll('#mistakes-status-tabs .u-tab').forEach((tab) => {
     tab.classList.toggle('is-active', tab.dataset.status === state.mistakesStatus);
   });
@@ -441,6 +445,11 @@ function renderMistakesPage() {
 
   const grid = document.getElementById('mistake-cards-grid');
   grid.replaceChildren();
+
+  if (state.mistakesStatus === 'papers') {
+    renderPapersTabList(grid, papers);
+    return;
+  }
 
   if (list.length === 0) {
     const empty = document.createElement('div');
@@ -520,6 +529,188 @@ function renderAnalyzingBanner(analyzingList) {
     dot,
     document.createTextNode(`AI 正在后台识别 ${analyzingList.length} 道错题的科目、知识点与解析（完成后销毁原图）...`)
   );
+}
+
+function renderPapersTabList(grid, papers) {
+  if (!papers || papers.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '暂无已组试卷记录。点击右上角「批量 / 组卷」生成并打印 A4 试卷后，会自动保存在这里方便拍照 AI 批改。';
+    grid.appendChild(empty);
+    return;
+  }
+
+  for (const p of papers) {
+    const card = document.createElement('article');
+    card.className = 'paper-record-card';
+
+    const head = document.createElement('div');
+    head.className = 'paper-record-head';
+    const info = document.createElement('div');
+    const title = document.createElement('h3');
+    title.className = 'paper-record-title';
+    title.textContent = p.title;
+    const meta = document.createElement('div');
+    meta.className = 'paper-record-meta';
+    const correctCnt = (p.results || []).filter((r) => r.is_correct).length;
+    const wrongCnt = (p.results || []).filter((r) => !r.is_correct).length;
+    meta.textContent = p.status === 'graded'
+      ? `共 ${p.mistake_ids.length} 题 · ${formatDate(p.created_at)} 组卷 · 对 ${correctCnt} 错 ${wrongCnt}`
+      : `共 ${p.mistake_ids.length} 题 · ${formatDate(p.created_at)} 组卷`;
+    info.append(title, meta);
+
+    const badge = document.createElement('span');
+    badge.className = `paper-status-badge ${p.status === 'graded' ? 'is-graded' : 'is-pending'}`;
+    badge.textContent = p.status === 'graded' ? '已批改' : '待批改';
+    head.append(info, badge);
+
+    const actions = document.createElement('div');
+    actions.className = 'paper-record-actions';
+
+    const gradeBtn = document.createElement('button');
+    gradeBtn.type = 'button';
+    gradeBtn.className = 'btn btn-primary btn-xs';
+    gradeBtn.textContent = p.status === 'graded' ? '重新批改 / 查看结果' : '📷 拍照 AI 批改 / 录入';
+    gradeBtn.addEventListener('click', () => openGradePaperDialog(p._id));
+
+    const reprintBtn = document.createElement('button');
+    reprintBtn.type = 'button';
+    reprintBtn.className = 'btn btn-secondary btn-xs';
+    reprintBtn.textContent = '重打试卷';
+    reprintBtn.addEventListener('click', () => {
+      state.printMode = 'paper';
+      state.printSource = 'mistakes';
+      state.mistakesSelectedIds = new Set(p.mistake_ids);
+      state.currentPrintPaperSaved = true;
+      renderPrintPaper();
+      document.getElementById('dialog-print').showModal();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-ghost btn-xs';
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', async () => {
+      const ok = await showConfirmDialog({ title: '删除试卷记录', message: `确定删除「${p.title}」的组卷记录吗？（不会删除原错题）`, okText: '删除' });
+      if (ok) {
+        store.deletePaper(p._id);
+        renderMistakesPage();
+      }
+    });
+
+    actions.append(gradeBtn, reprintBtn, delBtn);
+    card.append(head, actions);
+    grid.appendChild(card);
+  }
+}
+
+function openGradePaperDialog(paperId) {
+  const paper = store.getPaperById(paperId);
+  if (!paper) return;
+  state.activeGradePaper = paper;
+  const prevById = new Map((paper.results || []).map((r) => [r.mistake_id, r]));
+  state.gradeDraftResults = paper.mistake_ids.map((id) => {
+    const prev = prevById.get(id);
+    return {
+      mistake_id: id,
+      is_correct: prev ? Boolean(prev.is_correct) : false,
+      student_answer: prev?.student_answer || '',
+      ai_comment: prev?.ai_comment || ''
+    };
+  });
+
+  document.getElementById('grade-dialog-title').textContent = paper.title;
+  document.getElementById('grade-paper-meta').textContent = `共 ${paper.mistake_ids.length} 题 · ${formatDate(paper.created_at)} 组卷`;
+  document.getElementById('grade-ai-status').textContent = '拍下孩子做完的纸质试卷，AI 会对照原题和答案自动判定对错。';
+  renderGradePaperRows();
+  document.getElementById('dialog-grade-paper').showModal();
+}
+
+function renderGradePaperRows() {
+  const box = document.getElementById('grade-paper-list');
+  if (!box) return;
+  box.replaceChildren();
+
+  (state.gradeDraftResults || []).forEach((item, idx) => {
+    const m = store.getMistakeById(item.mistake_id);
+    const row = document.createElement('div');
+    row.className = 'grade-q-row';
+
+    const main = document.createElement('div');
+    main.className = 'grade-q-main';
+    const title = document.createElement('div');
+    title.className = 'grade-q-title';
+    title.textContent = m ? `${idx + 1}. ${richContentToPlainSummary(m.question_md)}` : `${idx + 1}. 题目已删除`;
+    main.appendChild(title);
+
+    if (item.student_answer || item.ai_comment) {
+      const note = document.createElement('div');
+      note.className = 'grade-q-ai-note';
+      note.textContent = [item.student_answer ? `作答：${item.student_answer}` : '', item.ai_comment].filter(Boolean).join(' · ');
+      main.appendChild(note);
+    }
+
+    const toggles = document.createElement('div');
+    toggles.className = 'grade-toggle-group';
+
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = `grade-toggle-btn is-correct${item.is_correct ? ' is-active' : ''}`;
+    okBtn.textContent = '✅ 做对';
+    okBtn.addEventListener('click', () => {
+      item.is_correct = true;
+      renderGradePaperRows();
+    });
+
+    const errBtn = document.createElement('button');
+    errBtn.type = 'button';
+    errBtn.className = `grade-toggle-btn is-wrong${!item.is_correct ? ' is-active' : ''}`;
+    errBtn.textContent = '❌ 做错';
+    errBtn.addEventListener('click', () => {
+      item.is_correct = false;
+      renderGradePaperRows();
+    });
+
+    toggles.append(okBtn, errBtn);
+    row.append(main, toggles);
+    box.appendChild(row);
+  });
+}
+
+async function runAiGradeOnPaper(file) {
+  const statusEl = document.getElementById('grade-ai-status');
+  const paper = state.activeGradePaper;
+  if (!paper) return;
+  statusEl.textContent = '正在压缩试卷照片并呼叫 AI 自动批改，请稍候...';
+  try {
+    const { dataUrl } = await compressImageFile(file);
+    const questions = (state.gradeDraftResults || []).map((r) => {
+      const m = store.getMistakeById(r.mistake_id);
+      return {
+        mistake_id: r.mistake_id,
+        question: m ? richContentToPlainSummary(m.question_md) : '',
+        answer: m ? (m.analysis_md || '') : ''
+      };
+    });
+    const resp = await gradePaperImage({
+      imageDataUrl: dataUrl,
+      paperTitle: paper.title,
+      questions
+    });
+    const list = Array.isArray(resp?.results) ? resp.results : [];
+    const byId = new Map(list.map((r) => [r.mistake_id, r]));
+    state.gradeDraftResults.forEach((item, idx) => {
+      const matched = byId.get(item.mistake_id) || list[idx];
+      if (!matched) return;
+      item.is_correct = Boolean(matched.is_correct);
+      item.student_answer = String(matched.student_answer || '');
+      item.ai_comment = String(matched.ai_comment || '');
+    });
+    renderGradePaperRows();
+    statusEl.textContent = 'AI 批改完成！请核对下方每题状态，确认无误后点击「确认同步批改结果」。';
+  } catch (err) {
+    statusEl.textContent = `AI 批改失败：${err.message}（可在下方直接手动勾选对错）`;
+  }
 }
 
 // ==================== 页面 2: 拍错题（选图 -> 框选区域 -> 核对修改入库） ====================
@@ -2318,6 +2509,12 @@ function renderPrintPaper() {
   header.append(h2, meta);
   preview.appendChild(header);
 
+  state.lastPrintPaperMeta = {
+    title: customTitle || defaultTitle,
+    mistake_ids: items.map((m) => m._id),
+    include_variants: includeVariants
+  };
+
   if (items.length === 0) {
     const p = document.createElement('p');
     p.textContent = '请先勾选至少一道题目后再组卷打印。';
@@ -2877,7 +3074,39 @@ function bindEvents() {
   ['opt-print-space', 'opt-print-variants', 'opt-print-answers'].forEach((id) => {
     document.getElementById(id).addEventListener('change', renderPrintPaper);
   });
-  document.getElementById('btn-do-print').addEventListener('click', () => window.print());
+  document.getElementById('btn-do-print').addEventListener('click', () => {
+    if (state.printMode === 'paper' && state.lastPrintPaperMeta?.mistake_ids?.length > 0 && !state.currentPrintPaperSaved) {
+      store.addPaper({
+        child_id: state.currentChildId,
+        ...state.lastPrintPaperMeta
+      });
+      state.currentPrintPaperSaved = true;
+      renderMistakesPage();
+    }
+    window.print();
+  });
+  document.getElementById('dialog-print')?.addEventListener('close', () => {
+    state.currentPrintPaperSaved = false;
+  });
+
+  ['input-grade-camera', 'input-grade-album'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file || !state.activeGradePaper) return;
+      await runAiGradeOnPaper(file);
+    });
+  });
+
+  document.getElementById('btn-confirm-grade-paper')?.addEventListener('click', () => {
+    if (!state.activeGradePaper) return;
+    const res = store.gradePaper(state.activeGradePaper._id, state.gradeDraftResults || []);
+    document.getElementById('dialog-grade-paper').close();
+    if (res) {
+      showProgressToast(`已同步批改：做对 ${res.correctCount} 题标为已攻克，做错 ${res.wrongCount} 题保留待攻克`);
+    }
+    renderCurrentPage();
+  });
 
   // 详情页、草稿板与单题 AI 助手
   scratchpadCtrl = setupScratchpad(document.getElementById('scratchpad-canvas'));

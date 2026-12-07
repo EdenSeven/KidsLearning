@@ -110,6 +110,10 @@ class MistakeStore {
       parsed.ai_reports = clone(DEFAULT_AI_REPORTS);
       changed = true;
     }
+    if (!Array.isArray(parsed.papers)) {
+      parsed.papers = [];
+      changed = true;
+    }
 
     for (const s of parsed.subjects || []) {
       if (!Array.isArray(s.knowledge_points) || s.knowledge_points.length === 0) {
@@ -382,7 +386,7 @@ class MistakeStore {
       const remote = this._migrateIfNeeded(json.data);
       const local = this.db;
       const ts = (o) => Number(o?.updated_at || o?.created_at || 0) || 0;
-      for (const key of ['children', 'subjects', 'chapters', 'mistakes', 'ai_reports']) {
+      for (const key of ['children', 'subjects', 'chapters', 'mistakes', 'ai_reports', 'papers']) {
         if (!Array.isArray(remote[key])) remote[key] = [];
         if (!Array.isArray(local[key])) continue;
         const byId = new Map(remote[key].map((x) => [x._id, x]));
@@ -1144,6 +1148,83 @@ class MistakeStore {
     }
     this._save();
     return saved;
+  }
+
+  // ==================== 组卷记录与批改回流 ====================
+  getPapers(childId) {
+    return (this.db.papers || [])
+      .filter((p) => !childId || p.child_id === childId)
+      .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  }
+
+  getPaperById(paperId) {
+    return (this.db.papers || []).find((p) => p._id === paperId) || null;
+  }
+
+  addPaper({ child_id, title, mistake_ids = [], include_variants = false }) {
+    if (!Array.isArray(this.db.papers)) this.db.papers = [];
+    const paper = {
+      _id: `pap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      child_id,
+      title: (title || '错题巩固练习卷').trim(),
+      mistake_ids: [...new Set(mistake_ids)].filter(Boolean),
+      include_variants: Boolean(include_variants),
+      status: 'pending',
+      results: [],
+      created_at: Date.now(),
+      updated_at: Date.now(),
+      graded_at: null
+    };
+    this.db.papers = [paper, ...this.db.papers].slice(0, 50);
+    this._save();
+    return paper;
+  }
+
+  gradePaper(paperId, results = []) {
+    const idx = (this.db.papers || []).findIndex((p) => p._id === paperId);
+    if (idx === -1) return null;
+    const paper = this.db.papers[idx];
+    let correctCount = 0;
+    let wrongCount = 0;
+
+    for (const r of results) {
+      const m = this.getMistakeById(r.mistake_id);
+      if (!m) continue;
+      const nextReview = Number(m.review_count || 0) + 1;
+      if (r.is_correct) {
+        correctCount += 1;
+        this.updateMistake(m._id, {
+          status: 'mastered',
+          review_count: nextReview
+        });
+      } else {
+        wrongCount += 1;
+        const notePatch = r.ai_comment ? { wrong_reason_note: r.ai_comment } : {};
+        this.updateMistake(m._id, {
+          status: 'pending',
+          review_count: nextReview,
+          ...notePatch
+        });
+        this._recordDailyProgress(paper.child_id, { reviewedDelta: 1 });
+      }
+    }
+
+    const updated = {
+      ...paper,
+      status: 'graded',
+      graded_at: Date.now(),
+      updated_at: Date.now(),
+      results: clone(results)
+    };
+    this.db.papers[idx] = updated;
+    this._save();
+    return { paper: updated, correctCount, wrongCount };
+  }
+
+  deletePaper(paperId) {
+    if (!Array.isArray(this.db.papers)) return;
+    this.db.papers = this.db.papers.filter((p) => p._id !== paperId);
+    this._save();
   }
 }
 
