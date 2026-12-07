@@ -1,52 +1,52 @@
-/* Apple HIG 极简设计系统：默认浅色外观 + 一键切换 macOS 深色外观 */
+/* 活力伴学风设计系统：明快学习氛围 + 一键切换深色护眼外观 */
 
 :root {
   color-scheme: light dark;
 
-  /* macOS / iOS 深色外观 Token */
-  --bg-canvas: #000000;
-  --bg-aurora: none;
+  /* 深色护眼外观 Token */
+  --bg-canvas: #0F172A;
+  --bg-aurora: radial-gradient(920px 440px at 10% -6%, rgba(59, 130, 246, 0.14), transparent 60%), radial-gradient(760px 380px at 92% 0%, rgba(245, 158, 11, 0.09), transparent 60%);
   --bg-grid-dot: transparent;
-  --bg-sidebar: rgba(28, 28, 30, 0.82);
-  --bg-card: #1C1C1E;
-  --bg-card-solid: #1C1C1E;
-  --bg-elevated: #2C2C2E;
-  --bg-subtle: rgba(120, 120, 128, 0.24);
-  --bg-hover: rgba(120, 120, 128, 0.18);
-  --bg-glass-nav: rgba(28, 28, 30, 0.84);
+  --bg-sidebar: rgba(15, 23, 42, 0.88);
+  --bg-card: #1E293B;
+  --bg-card-solid: #1E293B;
+  --bg-elevated: #283548;
+  --bg-subtle: rgba(148, 163, 184, 0.18);
+  --bg-hover: rgba(148, 163, 184, 0.14);
+  --bg-glass-nav: rgba(15, 23, 42, 0.90);
 
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
 
-  --text-main: #F5F5F7;
-  --text-body: #E5E5EA;
-  --text-muted: #98989D;
-  --text-light: #636366;
+  --text-main: #F8FAFC;
+  --text-body: #E2E8F0;
+  --text-muted: #94A3B8;
+  --text-light: #64748B;
 
-  --accent: #0A84FF;
-  --accent-blue: #0A84FF;
-  --accent-grad: #0A84FF;
-  --accent-soft: rgba(10, 132, 255, 0.16);
-  --accent-glow: none;
+  --accent: #60A5FA;
+  --accent-blue: #3B82F6;
+  --accent-grad: linear-gradient(135deg, #60A5FA 0%, #3B82F6 100%);
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-glow: 0 6px 18px rgba(59, 130, 246, 0.28);
 
-  --amber: #FF9F0A;
-  --emerald: #30D158;
-  --rose: #FF453A;
-  --rose-soft: rgba(255, 69, 58, 0.16);
+  --amber: #FBBF24;
+  --emerald: #34D399;
+  --rose: #FB7185;
+  --rose-soft: rgba(251, 113, 133, 0.16);
 
   --btn-primary-text: #FFFFFF;
-  --backdrop: rgba(0, 0, 0, 0.52);
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --backdrop: rgba(2, 6, 23, 0.62);
+  --shadow-card: 0 4px 20px rgba(2, 6, 23, 0.32), 0 1px 3px rgba(2, 6, 23, 0.24);
 
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* 通过 <meta name="color-scheme"> 驱动原生 UI 与 Apple 浅色外观映射 */
+/* 通过 <meta name="color-scheme"> 驱动原生 UI 与活力浅色外观映射 */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
 }
@@ -54,39 +54,39 @@
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
 
-  --bg-canvas: #F5F5F7;
-  --bg-aurora: none;
+  --bg-canvas: #F6F8FC;
+  --bg-aurora: radial-gradient(960px 440px at 8% -4%, rgba(59, 130, 246, 0.09), transparent 60%), radial-gradient(780px 400px at 94% 2%, rgba(255, 159, 28, 0.08), transparent 60%);
   --bg-grid-dot: transparent;
-  --bg-sidebar: rgba(251, 251, 253, 0.84);
+  --bg-sidebar: rgba(255, 255, 255, 0.88);
   --bg-card: #FFFFFF;
   --bg-card-solid: #FFFFFF;
-  --bg-elevated: #F2F2F7;
-  --bg-subtle: #E5E5EA;
-  --bg-hover: rgba(120, 120, 128, 0.10);
-  --bg-glass-nav: rgba(251, 251, 253, 0.86);
+  --bg-elevated: #F1F5F9;
+  --bg-subtle: #E2E8F0;
+  --bg-hover: rgba(59, 130, 246, 0.06);
+  --bg-glass-nav: rgba(255, 255, 255, 0.90);
 
-  --border: rgba(60, 60, 67, 0.08);
-  --border-strong: rgba(60, 60, 67, 0.18);
+  --border: rgba(15, 23, 42, 0.07);
+  --border-strong: rgba(15, 23, 42, 0.15);
 
-  --text-main: #1D1D1F;
-  --text-body: #3A3A3C;
-  --text-muted: #6E6E73;
-  --text-light: #8E8E93;
+  --text-main: #0F172A;
+  --text-body: #334155;
+  --text-muted: #64748B;
+  --text-light: #94A3B8;
 
-  --accent: #007AFF;
-  --accent-blue: #007AFF;
-  --accent-grad: #007AFF;
-  --accent-soft: rgba(0, 122, 255, 0.10);
-  --accent-glow: none;
+  --accent: #3B7BFF;
+  --accent-blue: #2563EB;
+  --accent-grad: linear-gradient(135deg, #4F8CFF 0%, #2563EB 100%);
+  --accent-soft: rgba(59, 123, 255, 0.10);
+  --accent-glow: 0 6px 16px rgba(37, 99, 235, 0.24);
 
-  --amber: #FF9500;
-  --emerald: #34C759;
-  --rose: #FF3B30;
-  --rose-soft: rgba(255, 59, 48, 0.10);
+  --amber: #F59E0B;
+  --emerald: #10B981;
+  --rose: #F43F5E;
+  --rose-soft: rgba(244, 63, 94, 0.10);
 
   --btn-primary-text: #FFFFFF;
-  --backdrop: rgba(0, 0, 0, 0.30);
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.03);
+  --backdrop: rgba(15, 23, 42, 0.35);
+  --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
 /* 主题切换图标显示切换（纯 CSS 驱动，无闪屏） */
@@ -116,7 +116,8 @@ html, body {
 }
 
 body {
-  background-image: none;
+  background-image: var(--bg-aurora);
+  background-attachment: fixed;
 }
 
 .sr-only {
@@ -295,9 +296,9 @@ button {
   }
 
   .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
     background: var(--accent-grad);
     color: #FFFFFF;
     display: grid;
@@ -307,9 +308,9 @@ button {
   }
 
   .brand-title {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-main);
   }
 
@@ -318,11 +319,11 @@ button {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.06em;
-    padding: 1px 6px;
+    padding: 2px 7px;
     border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    border: 1px solid var(--border-strong);
+    background: linear-gradient(135deg, rgba(59, 123, 255, 0.14), rgba(139, 92, 246, 0.14));
+    color: var(--accent-blue);
+    border: 1px solid rgba(59, 123, 255, 0.22);
   }
 
   .desktop-topbar {
@@ -334,15 +335,22 @@ button {
 
   .global-child-select {
     width: auto;
-    min-width: 148px;
+    min-width: 156px;
     border: 1px solid var(--border);
     background: var(--bg-card);
     border-radius: 999px;
-    padding: 6px 14px;
+    padding: 7px 16px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--text-main);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
     cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .global-child-select:hover {
+    border-color: var(--accent);
+    box-shadow: 0 4px 12px rgba(59, 123, 255, 0.12);
   }
 
   .global-child-select:focus {
@@ -384,16 +392,16 @@ button {
     align-items: center;
     gap: 10px;
     width: 100%;
-    height: 36px;
+    height: 40px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-muted);
-    padding: 0 10px;
-    border-radius: 8px;
+    padding: 0 12px;
+    border-radius: 12px;
     font-size: 13.5px;
     font-weight: 500;
     text-align: left;
-    transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+    transition: background-color 0.16s var(--ease-apple), color 0.16s, border-color 0.16s, transform 0.14s;
   }
 
   .nav-btn:hover {
@@ -402,22 +410,22 @@ button {
   }
 
   .nav-btn.is-active {
-    background: var(--accent-soft);
-    border-color: rgba(34, 211, 238, 0.22);
-    color: var(--text-main);
+    background: linear-gradient(90deg, rgba(59, 123, 255, 0.13) 0%, rgba(59, 123, 255, 0.04) 100%);
+    border-color: rgba(59, 123, 255, 0.18);
+    color: var(--accent-blue);
     font-weight: 600;
   }
 
   .nav-btn.is-active::before {
     content: "";
     position: absolute;
-    left: 0;
-    top: 8px;
-    bottom: 8px;
-    width: 2.5px;
-    border-radius: 2px;
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+    left: 2px;
+    top: 9px;
+    bottom: 9px;
+    width: 3.5px;
+    border-radius: 99px;
+    background: var(--accent-grad);
+    box-shadow: 0 0 8px rgba(59, 123, 255, 0.45);
   }
 
   .nav-btn.is-active .nav-icon {
@@ -448,8 +456,8 @@ button {
   }
 
   .nav-btn.is-active .nav-badge {
-    background: rgba(34, 211, 238, 0.18);
-    color: var(--accent);
+    background: var(--accent);
+    color: #FFFFFF;
   }
 
   .nav-theme-footer {
@@ -557,11 +565,15 @@ button {
   justify-content: center;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 7px 14px;
+  border-radius: 11px;
+  padding: 8px 16px;
   font-size: 13.5px;
   font-weight: 600;
-  transition: transform 0.12s, box-shadow 0.15s, background-color 0.14s, border-color 0.14s, opacity 0.14s;
+  transition: transform 0.14s var(--ease-apple), box-shadow 0.16s, background-color 0.14s, border-color 0.14s, opacity 0.14s;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -796,19 +808,20 @@ button {
   background: var(--bg-card);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 18px;
+  border-radius: 16px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
   box-shadow: var(--shadow-card);
-  transition: border-color 0.16s, transform 0.16s;
+  transition: border-color 0.18s, transform 0.18s var(--ease-apple), box-shadow 0.18s;
 }
 
 .mistake-card:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
+  border-color: rgba(59, 123, 255, 0.28);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+  transform: translateY(-2px);
 }
 
 .mistake-card-meta {
@@ -907,11 +920,12 @@ button {
 .empty-state {
   grid-column: 1 / -1;
   text-align: center;
-  padding: 48px 16px;
+  padding: 56px 20px;
   color: var(--text-muted);
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  font-size: 13.5px;
+  background: linear-gradient(180deg, var(--bg-card) 0%, rgba(59, 123, 255, 0.03) 100%);
+  border: 1.5px dashed rgba(59, 123, 255, 0.22);
+  border-radius: 18px;
+  font-size: 14px;
 }
 
 /* ==================== 页面 2: 拍错题 ==================== */
@@ -2376,10 +2390,13 @@ dialog::backdrop {
 }
 
 .capture-dropzone {
-  padding: 28px 24px 18px;
-  border: 1.5px dashed var(--border-strong);
+  padding: 36px 24px 24px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, var(--bg-card) 0%, rgba(59, 123, 255, 0.035) 100%);
+  border: 2px dashed rgba(59, 123, 255, 0.26);
   text-align: center;
-  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.16s, background-color 0.16s, box-shadow 0.16s, transform 0.16s;
 }
 
 .capture-dropzone.is-dragover {
@@ -2392,25 +2409,26 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .capture-drop-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  border: 1px solid var(--border-strong);
-  color: var(--accent);
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(79, 140, 255, 0.16) 0%, rgba(255, 159, 28, 0.14) 100%);
+  border: 1px solid rgba(59, 123, 255, 0.22);
+  color: var(--accent-blue);
   display: grid;
   place-items: center;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+  box-shadow: 0 6px 16px rgba(59, 123, 255, 0.12);
 }
 
 .capture-drop-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--text-main);
 }
 
@@ -4315,12 +4333,14 @@ dialog.modal-dialog::backdrop {
 
 .nav-sync-box {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  margin-bottom: 6px;
-  border-radius: 10px;
-  background: var(--bg-subtle);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
   font-size: 12px;
   color: var(--text-muted);
 }
