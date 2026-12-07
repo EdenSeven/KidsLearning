@@ -200,6 +200,7 @@ function syncGlobalChildSelects() {
   const mobileSel = document.getElementById('mobile-child-select');
 
   [desktopSel, mobileSel].forEach((sel) => {
+    if (!sel) return;
     sel.replaceChildren();
     for (const c of children) {
       const opt = document.createElement('option');
@@ -207,6 +208,52 @@ function syncGlobalChildSelects() {
       opt.textContent = `${c.name} · ${c.current_grade}${c.current_semester}`;
       if (c._id === state.currentChildId) opt.selected = true;
       sel.appendChild(opt);
+    }
+  });
+
+  const activeChild = children.find((c) => c._id === state.currentChildId) || children[0];
+  const initial = (activeChild?.name || '宝').slice(0, 1);
+  const dAvatar = document.getElementById('desktop-child-avatar');
+  const dName = document.getElementById('desktop-child-name');
+  const dSub = document.getElementById('desktop-child-sub');
+  const mAvatar = document.getElementById('mobile-child-avatar');
+  const mName = document.getElementById('mobile-child-name');
+  if (dAvatar) dAvatar.textContent = initial;
+  if (dName) dName.textContent = activeChild?.name || '选择孩子';
+  if (dSub) dSub.textContent = activeChild ? `${activeChild.current_grade}${activeChild.current_semester}` : '';
+  if (mAvatar) mAvatar.textContent = initial;
+  if (mName) mName.textContent = activeChild?.name || '选择孩子';
+
+  ['desktop-child-menu', 'mobile-child-menu'].forEach((menuId) => {
+    const menu = document.getElementById(menuId);
+    if (!menu) return;
+    menu.replaceChildren();
+    for (const c of children) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `child-option-btn${c._id === state.currentChildId ? ' is-active' : ''}`;
+      btn.dataset.childId = c._id;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', c._id === state.currentChildId ? 'true' : 'false');
+
+      const av = document.createElement('span');
+      av.className = 'child-avatar-dot';
+      av.textContent = (c.name || '宝').slice(0, 1);
+
+      const meta = document.createElement('span');
+      meta.className = 'child-option-meta';
+      const strong = document.createElement('strong');
+      strong.textContent = c.name;
+      const sub = document.createElement('span');
+      sub.textContent = `${c.current_grade}${c.current_semester}`;
+      meta.append(strong, sub);
+
+      const chk = document.createElement('span');
+      chk.className = 'child-option-check';
+      chk.textContent = '✓';
+
+      btn.append(av, meta, chk);
+      menu.appendChild(btn);
     }
   });
 
@@ -2330,13 +2377,39 @@ function renderPrintPaper() {
 }
 
 // ==================== 主题与事件绑定 ====================
-const VALID_THEMES = ['light', 'warm', 'mint', 'dark'];
-const THEME_META_COLORS = {
-  light: '#F6F8FC',
-  warm: '#FAF7F2',
-  mint: '#F1FBF7',
-  dark: '#0F172A'
-};
+const THEMES = [
+  { id: 'light', label: '活力蓝', color: '#F6F8FC' },
+  { id: 'warm', label: '暖书房', color: '#FAF7F2' },
+  { id: 'mint', label: '薄荷绿', color: '#F1FBF7' },
+  { id: 'dark', label: '深色护眼', color: '#0F172A' }
+];
+const VALID_THEMES = THEMES.map((t) => t.id);
+
+function renderThemeMenus() {
+  ['desktop-theme-menu', 'mobile-theme-menu'].forEach((id) => {
+    const menu = document.getElementById(id);
+    if (!menu) return;
+    menu.replaceChildren();
+    for (const t of THEMES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-chip';
+      btn.dataset.themeChoice = t.id;
+      btn.setAttribute('role', 'option');
+
+      const dot = document.createElement('span');
+      dot.className = `theme-dot theme-dot-${t.id}`;
+      const label = document.createElement('span');
+      label.textContent = t.label;
+      const chk = document.createElement('span');
+      chk.className = 'theme-chip-check';
+      chk.textContent = '✓';
+
+      btn.append(dot, label, chk);
+      menu.appendChild(btn);
+    }
+  });
+}
 
 function getEffectiveTheme() {
   try {
@@ -2348,15 +2421,23 @@ function getEffectiveTheme() {
 }
 
 function applyTheme(theme, persist = true) {
-  const next = VALID_THEMES.includes(theme) ? theme : 'light';
+  const themeObj = THEMES.find((t) => t.id === theme) || THEMES[0];
+  const next = themeObj.id;
   document.documentElement.dataset.theme = next;
   const colorMeta = document.querySelector('meta[name="color-scheme"]');
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (colorMeta) colorMeta.content = next === 'dark' ? 'dark' : 'light';
-  if (themeColorMeta) themeColorMeta.content = THEME_META_COLORS[next] || '#F6F8FC';
+  if (themeColorMeta) themeColorMeta.content = themeObj.color;
+
+  const dDot = document.getElementById('desktop-theme-dot');
+  const dLabel = document.getElementById('desktop-theme-label');
+  if (dDot) dDot.className = `theme-dot theme-dot-${next}`;
+  if (dLabel) dLabel.textContent = themeObj.label;
 
   document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.themeChoice === next);
+    const active = btn.dataset.themeChoice === next;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
 
   if (persist) {
@@ -2379,6 +2460,32 @@ function bindEvents() {
   };
   document.getElementById('global-child-select').addEventListener('change', (e) => onChildChange(e.target.value));
   document.getElementById('mobile-child-select').addEventListener('change', (e) => onChildChange(e.target.value));
+
+  const setupChildPicker = (pickerId, btnId, menuId) => {
+    const picker = document.getElementById(pickerId);
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    if (!picker || !btn || !menu) return;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menu.hidden;
+      document.querySelectorAll('.child-picker-menu, .theme-popover').forEach((el) => { el.hidden = true; });
+      document.querySelectorAll('.child-picker').forEach((el) => el.classList.remove('is-open'));
+      menu.hidden = !willOpen;
+      picker.classList.toggle('is-open', willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    menu.addEventListener('click', (e) => {
+      const opt = e.target.closest('.child-option-btn');
+      if (!opt) return;
+      menu.hidden = true;
+      picker.classList.remove('is-open');
+      btn.setAttribute('aria-expanded', 'false');
+      if (opt.dataset.childId) onChildChange(opt.dataset.childId);
+    });
+  };
+  setupChildPicker('desktop-child-picker', 'btn-desktop-child-picker', 'desktop-child-menu');
+  setupChildPicker('mobile-child-picker', 'btn-mobile-child-picker', 'mobile-child-menu');
 
   document.querySelectorAll('.nav-btn, .m-nav-btn, .mobile-manage-subnav .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3103,21 +3210,35 @@ function bindEvents() {
     }
   });
 
-  // 多主题选择（活力蓝 / 暖书房 / 薄荷绿 / 深色护眼）
-  const mobileThemeMenu = document.getElementById('mobile-theme-menu');
-  document.getElementById('btn-theme-mobile')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (mobileThemeMenu) mobileThemeMenu.hidden = !mobileThemeMenu.hidden;
-  });
-  document.querySelectorAll('.theme-chip[data-theme-choice]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyTheme(btn.dataset.themeChoice, true);
-      if (mobileThemeMenu) mobileThemeMenu.hidden = true;
+  // 多主题选择（可扩展列表）
+  renderThemeMenus();
+  const setupThemeMenu = (btnId, menuId) => {
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    if (!btn || !menu) return;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menu.hidden;
+      document.querySelectorAll('.child-picker-menu, .theme-popover').forEach((el) => { el.hidden = true; });
+      document.querySelectorAll('.child-picker').forEach((el) => el.classList.remove('is-open'));
+      menu.hidden = !willOpen;
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     });
-  });
+    menu.addEventListener('click', (e) => {
+      const chip = e.target.closest('.theme-chip[data-theme-choice]');
+      if (!chip) return;
+      applyTheme(chip.dataset.themeChoice, true);
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  };
+  setupThemeMenu('btn-theme-desktop', 'desktop-theme-menu');
+  setupThemeMenu('btn-theme-mobile', 'mobile-theme-menu');
+
   document.addEventListener('click', (e) => {
-    if (mobileThemeMenu && !mobileThemeMenu.hidden && !e.target.closest('.mobile-theme-wrap')) {
-      mobileThemeMenu.hidden = true;
+    if (!e.target.closest('.theme-picker-wrap') && !e.target.closest('.child-picker')) {
+      document.querySelectorAll('.child-picker-menu, .theme-popover').forEach((el) => { el.hidden = true; });
+      document.querySelectorAll('.child-picker').forEach((el) => el.classList.remove('is-open'));
     }
   });
   window.addEventListener('storage', (e) => {

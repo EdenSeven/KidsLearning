@@ -7,8 +7,11 @@
   <script>
     try {
       var t = localStorage.getItem('kids_learning_theme_v1');
-      if (t === 'light' || t === 'dark') {
-        document.querySelector('meta[name="color-scheme"]').content = t;
+      if (t === 'light' || t === 'warm' || t === 'mint' || t === 'dark') {
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name="color-scheme"]').content = (t === 'dark') ? 'dark' : 'light';
+      } else {
+        document.documentElement.dataset.theme = 'light';
       }
       if ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && 'serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function (regs) {
@@ -72,20 +75,21 @@
       <button type="button" class="icon-close-btn" id="btn-sync-mobile" aria-label="同步云端" title="同步云端" hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/><path d="M16 16h5v5"/></svg>
       </button>
-        <div class="mobile-theme-wrap">
+        <div class="theme-picker-wrap mobile-theme-wrap">
           <button type="button" class="icon-close-btn theme-toggle-btn" id="btn-theme-mobile" aria-label="选择界面主题" title="选择界面主题">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
           </button>
-          <div class="mobile-theme-menu" id="mobile-theme-menu" hidden>
-            <button type="button" class="theme-chip" data-theme-choice="light"><span class="theme-dot theme-dot-light"></span>活力蓝</button>
-            <button type="button" class="theme-chip" data-theme-choice="warm"><span class="theme-dot theme-dot-warm"></span>暖书房</button>
-            <button type="button" class="theme-chip" data-theme-choice="mint"><span class="theme-dot theme-dot-mint"></span>薄荷绿</button>
-            <button type="button" class="theme-chip" data-theme-choice="dark"><span class="theme-dot theme-dot-dark"></span>深色护眼</button>
-          </div>
+          <div class="theme-popover mobile-theme-menu" id="mobile-theme-menu" hidden></div>
         </div>
-        <label class="mobile-child-wrap" aria-label="切换当前孩子">
-          <select id="mobile-child-select" class="child-select-compact"></select>
-        </label>
+        <div class="child-picker child-picker-compact" id="mobile-child-picker">
+          <button type="button" class="child-picker-btn" id="btn-mobile-child-picker" aria-haspopup="listbox" aria-expanded="false">
+            <span class="child-avatar-dot" id="mobile-child-avatar">宝</span>
+            <span class="child-picker-name" id="mobile-child-name">选择孩子</span>
+            <svg class="child-picker-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="child-picker-menu" id="mobile-child-menu" role="listbox" hidden></div>
+          <select id="mobile-child-select" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+        </div>
       </div>
     </header>
 
@@ -168,11 +172,13 @@
           <button type="button" class="btn btn-ghost btn-xs" id="btn-sync-now" hidden title="从云端同步最新数据">同步</button>
           <button type="button" class="btn btn-ghost btn-xs" id="btn-lock-app" hidden title="锁定退出">锁定</button>
         </div>
-        <div class="theme-picker-desktop" id="theme-picker-desktop" role="group" aria-label="界面主题">
-          <button type="button" class="theme-chip" data-theme-choice="light"><span class="theme-dot theme-dot-light"></span>活力蓝</button>
-          <button type="button" class="theme-chip" data-theme-choice="warm"><span class="theme-dot theme-dot-warm"></span>暖书房</button>
-          <button type="button" class="theme-chip" data-theme-choice="mint"><span class="theme-dot theme-dot-mint"></span>薄荷绿</button>
-          <button type="button" class="theme-chip" data-theme-choice="dark"><span class="theme-dot theme-dot-dark"></span>深色</button>
+        <div class="theme-picker-wrap desktop-theme-wrap">
+          <button type="button" class="nav-btn theme-trigger-btn" id="btn-theme-desktop" aria-haspopup="listbox" aria-expanded="false">
+            <span class="theme-dot" id="desktop-theme-dot"></span>
+            <span class="nav-label">主题：<strong id="desktop-theme-label">活力蓝</strong></span>
+            <svg class="child-picker-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+          </button>
+          <div class="theme-popover desktop-theme-menu" id="desktop-theme-menu" role="listbox" hidden></div>
         </div>
       </div>
 
@@ -204,9 +210,18 @@
     <!-- 主内容工作区 -->
     <main class="app-main">
       <div class="desktop-topbar">
-        <label class="desktop-child-wrap" aria-label="切换当前孩子">
-          <select id="global-child-select" class="global-child-select" aria-label="切换当前孩子"></select>
-        </label>
+        <div class="child-picker" id="desktop-child-picker">
+          <button type="button" class="child-picker-btn" id="btn-desktop-child-picker" aria-haspopup="listbox" aria-expanded="false">
+            <span class="child-avatar-dot" id="desktop-child-avatar">宝</span>
+            <span class="child-picker-text">
+              <strong class="child-picker-name" id="desktop-child-name">选择孩子</strong>
+              <span class="child-picker-sub" id="desktop-child-sub"></span>
+            </span>
+            <svg class="child-picker-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="child-picker-menu" id="desktop-child-menu" role="listbox" hidden></div>
+          <select id="global-child-select" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+        </div>
       </div>
       <!-- ==================== 页面 1: 错题本 ==================== -->
       <section id="page-mistakes" class="page-view is-active" aria-labelledby="mistakes-heading">
