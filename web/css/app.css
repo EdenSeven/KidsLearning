@@ -3994,12 +3994,13 @@ dialog.modal-dialog::backdrop {
   margin-bottom: 18px;
 }
 
-.detail-header-row {
+.detail-header-subrow {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 8px 14px;
+  margin-top: 10px;
 }
 
 .detail-tags-row {
@@ -4007,7 +4008,6 @@ dialog.modal-dialog::backdrop {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
 }
 
 .detail-tag-chip {
@@ -4038,12 +4038,12 @@ dialog.modal-dialog::backdrop {
 .detail-mastery-badge {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-strong);
-  font-size: 12.5px;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -4111,8 +4111,8 @@ dialog.modal-dialog::backdrop {
 
 .detail-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
 }
 
