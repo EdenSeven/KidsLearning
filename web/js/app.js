@@ -2856,18 +2856,18 @@ function bindEvents() {
     renderReportsPage();
   });
 
-  // 举一反三
-  document.getElementById('btn-practice-select-all').addEventListener('click', () => {
+  // 举一反三（已精简独立页，仅保留防御性绑定）
+  document.getElementById('btn-practice-select-all')?.addEventListener('click', () => {
     state.practiceSelectionInitialized = true;
     getPracticePool().forEach((m) => state.practiceSelectedIds.add(m._id));
     renderPracticePage();
   });
-  document.getElementById('btn-practice-clear-sel').addEventListener('click', () => {
+  document.getElementById('btn-practice-clear-sel')?.addEventListener('click', () => {
     state.practiceSelectionInitialized = true;
     state.practiceSelectedIds.clear();
     renderPracticePage();
   });
-  document.getElementById('btn-open-print').addEventListener('click', () => {
+  document.getElementById('btn-open-print')?.addEventListener('click', () => {
     state.printMode = 'paper';
     state.printSource = 'practice';
     renderPrintPaper();
