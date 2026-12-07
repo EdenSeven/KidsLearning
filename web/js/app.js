@@ -1015,34 +1015,6 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       ? validTargetIds
       : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
 
-    if (idsToShow.length > 0) {
-      const targetWrap = document.createElement('div');
-      targetWrap.className = 'ai-target-questions';
-      const targetSub = document.createElement('div');
-      targetSub.className = 'ai-diag-sec-title';
-      targetSub.textContent = `关联靶向重做试题（${idsToShow.length} 道，点击直接重做）`;
-      const qList = document.createElement('div');
-      qList.className = 'ai-target-q-list';
-      idsToShow.forEach((id, i) => {
-        const m = scopedMistakes.find((x) => x._id === id);
-        if (!m) return;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ai-target-q-btn';
-        const txt = document.createElement('span');
-        txt.className = 'ai-target-q-text';
-        txt.textContent = `${i + 1}. ${richContentToPlainSummary(m.question_md)}`;
-        const tag = document.createElement('span');
-        tag.className = 'ai-target-q-tag';
-        tag.textContent = m.knowledge_point ? `${m.knowledge_point} · 重做 →` : '重做 →';
-        btn.append(txt, tag);
-        btn.addEventListener('click', () => openDetailDialog(m._id));
-        qList.appendChild(btn);
-      });
-      targetWrap.append(targetSub, qList);
-      planBox.appendChild(targetWrap);
-    }
-
     bodyEl.appendChild(planBox);
 
     const footerActions = document.createElement('div');
