@@ -79,6 +79,7 @@ const state = {
   // 举一反三 & 打印状态
   practiceSubjectId: 'all',
   practiceSelectedIds: new Set(),
+  practiceSelectionInitialized: false,
   printSource: 'practice',
   printMode: 'paper',
   printDiagnosisReport: null,
@@ -1622,8 +1623,9 @@ function renderPracticePage() {
   }
 
   const pool = getPracticePool();
-  if (state.practiceSelectedIds.size === 0 && pool.length > 0) {
+  if (!state.practiceSelectionInitialized && state.practiceSelectedIds.size === 0 && pool.length > 0) {
     pool.slice(0, 3).forEach((m) => state.practiceSelectedIds.add(m._id));
+    state.practiceSelectionInitialized = true;
   }
   updatePracticeSelectedCount();
 
@@ -2884,10 +2886,12 @@ function bindEvents() {
 
   // 举一反三
   document.getElementById('btn-practice-select-all').addEventListener('click', () => {
+    state.practiceSelectionInitialized = true;
     getPracticePool().forEach((m) => state.practiceSelectedIds.add(m._id));
     renderPracticePage();
   });
   document.getElementById('btn-practice-clear-sel').addEventListener('click', () => {
+    state.practiceSelectionInitialized = true;
     state.practiceSelectedIds.clear();
     renderPracticePage();
   });
