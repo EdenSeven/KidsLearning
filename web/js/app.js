@@ -705,33 +705,31 @@ async function submitCropForRecognition() {
   const chapters = store.getChapters();
 
   const btn = document.getElementById('btn-submit-crop');
-  const statusBar = document.getElementById('capture-ai-status-bar');
+  const recogDetail = document.getElementById('capture-recognizing-detail');
+  const recogModel = document.getElementById('capture-recognizing-model');
+  const recogElapsed = document.getElementById('capture-recognizing-elapsed');
   const cfg = store.getAiConfig();
   const activeModelName = cfg.mode === 'api' ? (cfg.activeModel || cfg.visionModel || '视觉模型') : (cfg.mode === 'server' ? '云端托管模型' : '演示识图引擎');
   const startMs = Date.now();
-  const setStatus = (text) => {
-    if (!statusBar) return;
-    statusBar.hidden = false;
-    statusBar.className = 'ai-diag-status-bar is-running';
-    statusBar.replaceChildren();
-    const dot = document.createElement('span');
-    dot.className = 'pulse-dot';
-    statusBar.append(dot, document.createTextNode(text));
+  const setStatus = (detail, sec) => {
+    if (recogDetail) recogDetail.textContent = detail;
+    if (recogElapsed) recogElapsed.textContent = String(sec);
   };
 
   state.isRecognizing = true;
-  setCaptureStage('crop'); // 刷新 is-recognizing 状态：收起大图与框选工具
+  setCaptureStage('crop'); // 刷新 is-recognizing 状态：收起大图与框选工具，显示居中处理态
   btn.disabled = true;
   btn.textContent = 'AI 解析中...';
-  setStatus('正在压缩裁剪选中区域...');
+  if (recogModel) recogModel.textContent = activeModelName;
+  setStatus('正在压缩裁剪选中区域…', 0);
 
   let timerId = null;
   try {
     const cropped = await cropImageRegion(state.captureImage.dataUrl, rect, { maxEdge: 1080, quality: 0.86 });
-    setStatus(`正在调用 ${activeModelName} 识别题目与解析... 已耗时 0s`);
+    setStatus('正在识别学科、知识点与题目解析…', 0);
     timerId = setInterval(() => {
       const sec = Math.floor((Date.now() - startMs) / 1000);
-      setStatus(`正在调用 ${activeModelName} 识别题目与解析... 已耗时 ${sec}s`);
+      setStatus('正在识别学科、知识点与题目解析…', sec);
     }, 1000);
     const result = await recognizeMistakeImage({
       imageDataUrl: cropped.dataUrl,
@@ -766,12 +764,8 @@ async function submitCropForRecognition() {
     });
   } finally {
     if (timerId) clearInterval(timerId);
-    if (statusBar) {
-      statusBar.hidden = true;
-      statusBar.replaceChildren();
-    }
     state.isRecognizing = false;
-    setCaptureStage(state.captureStage); // 复原裁剪卡片，下次框选图片正常显示
+    setCaptureStage(state.captureStage); // 复原裁剪卡片：收起居中处理态、恢复框选大图与按钮
     btn.disabled = false;
     btn.textContent = '识别选中区域';
   }
@@ -3384,12 +3378,56 @@ async function initTopbarClockAndWeather() {
   const weatherEl = document.getElementById('topbar-weather-pill');
   if (!weatherEl) return;
 
-  const WEATHER_CACHE_KEY = 'kids_learning_weather_v1';
+  const WEATHER_CACHE_KEY = 'kids_learning_weather_v2';
+  const GEO_CACHE_KEY = 'kids_learning_geo_v1';
   const showWeather = (label) => {
     if (!label) return;
     weatherEl.textContent = label;
+    weatherEl.title = '点击使用浏览器精确定位刷新天气';
+    weatherEl.style.cursor = 'pointer';
     weatherEl.hidden = false;
   };
+
+  const fetchWeatherByCoords = async (lat, lon) => {
+    const wCtrl = new AbortController();
+    const wTimer = setTimeout(() => wCtrl.abort(), 4000);
+    const wRes = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`,
+      { signal: wCtrl.signal }
+    );
+    clearTimeout(wTimer);
+    if (!wRes.ok) return null;
+    const wJson = await wRes.json();
+    const cw = wJson.current_weather;
+    if (!cw || typeof cw.temperature !== 'number') return null;
+    const desc = wmoWeatherLabel(Number(cw.weathercode));
+    const label = `${desc.icon} ${Math.round(cw.temperature)}°C`;
+    showWeather(label);
+    try {
+      localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ label, ts: Date.now() }));
+    } catch {}
+    return label;
+  };
+
+  weatherEl.addEventListener('click', () => {
+    if (!('geolocation' in navigator)) return;
+    weatherEl.textContent = '定位中...';
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        try { localStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ lat, lon })); } catch {}
+        await fetchWeatherByCoords(lat, lon).catch(() => {});
+      },
+      () => {
+        try {
+          const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
+          if (cached?.label) showWeather(cached.label);
+        } catch {}
+      },
+      { timeout: 6000, maximumAge: 600000 }
+    );
+  });
 
   try {
     const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
@@ -3400,6 +3438,12 @@ async function initTopbarClockAndWeather() {
   } catch {}
 
   try {
+    const savedGeo = JSON.parse(localStorage.getItem(GEO_CACHE_KEY) || 'null');
+    if (savedGeo && Number.isFinite(Number(savedGeo.lat)) && Number.isFinite(Number(savedGeo.lon))) {
+      await fetchWeatherByCoords(Number(savedGeo.lat), Number(savedGeo.lon));
+      return;
+    }
+
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3500);
     const geoRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctrl.signal });
@@ -3409,26 +3453,7 @@ async function initTopbarClockAndWeather() {
     const lat = Number(geo.latitude);
     const lon = Number(geo.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-    const wCtrl = new AbortController();
-    const wTimer = setTimeout(() => wCtrl.abort(), 4000);
-    const wRes = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`,
-      { signal: wCtrl.signal }
-    );
-    clearTimeout(wTimer);
-    if (!wRes.ok) return;
-    const wJson = await wRes.json();
-    const cw = wJson.current_weather;
-    if (!cw || typeof cw.temperature !== 'number') return;
-
-    const desc = wmoWeatherLabel(Number(cw.weathercode));
-    const city = geo.city ? `${geo.city} ` : '';
-    const label = `${desc.icon} ${city}${desc.text} ${Math.round(cw.temperature)}°C`;
-    showWeather(label);
-    try {
-      localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ label, ts: Date.now() }));
-    } catch {}
+    await fetchWeatherByCoords(lat, lon);
   } catch {
     // 离线或接口受限时静默降级，仅显示日期时间
   }

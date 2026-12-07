@@ -26,7 +26,7 @@ Page({
     imagePath: '',
     recognizing: false,
     elapsedSeconds: 0,
-    statusText: '',
+    statusModel: '',
 
     // Editable review form
     showReview: false,
@@ -215,15 +215,12 @@ Page({
     this.setData({
       recognizing: true,
       elapsedSeconds: 0,
-      statusText: `正在调用 ${modelLabel} 识别题目与解析... 已耗时 0s`
+      statusModel: modelLabel
     });
     this.clearTimer();
     this._timer = setInterval(() => {
       const next = this.data.elapsedSeconds + 1;
-      this.setData({
-        elapsedSeconds: next,
-        statusText: `正在调用 ${modelLabel} 识别题目与解析... 已耗时 ${next}s`
-      });
+      this.setData({ elapsedSeconds: next });
     }, 1000);
 
     try {
@@ -281,7 +278,7 @@ Page({
       });
     } finally {
       this.clearTimer();
-      this.setData({ recognizing: false, statusText: '' });
+      this.setData({ recognizing: false });
     }
   },
 

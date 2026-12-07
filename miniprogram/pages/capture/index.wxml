@@ -21,7 +21,7 @@
         <view class="drop-sub">建议拍清晰整道题及孩子的作答痕迹，识别更准确</view>
       </view>
 
-      <!-- 识别进行中：原图已提交给 AI，收起大图，让状态条与识别按钮留在首屏 -->
+      <!-- 识别进行中：原图已提交给 AI，收起大图，整卡切换为居中处理态 -->
       <view class="preview-wrap" wx:elif="{{!recognizing}}">
         <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindtap="onPreviewImage" />
         <view class="preview-actions">
@@ -31,7 +31,7 @@
       </view>
 
       <!-- 提示与 AI 模型选择（学科由 AI 自动识别，核对页可修改） -->
-      <view class="form-row">
+      <view class="form-row" wx:if="{{!recognizing}}">
         <view class="row-label">AI 模型</view>
         <picker
           wx:if="{{hasAiModel}}"
@@ -45,21 +45,21 @@
         <view class="row-picker warn" wx:else bindtap="onGoSettings">未配置模型，点此前往设置 ›</view>
       </view>
 
-      <!-- 实时耗时状态条 -->
-      <view class="status-banner" wx:if="{{recognizing}}">
-        <view class="dot-pulse"></view>
-        <text>{{statusText}}</text>
+      <!-- 识别进行中：整卡切换为居中处理态，替代禁用按钮与状态条 -->
+      <view class="recognizing-state" wx:if="{{recognizing}}">
+        <view class="recognizing-spinner"></view>
+        <view class="recognizing-title">AI 正在识别题目</view>
+        <view class="recognizing-detail">正在识别学科、知识点与题目解析…</view>
+        <view class="recognizing-meta">
+          <text class="recognizing-model">{{statusModel}}</text>
+          <text class="recognizing-sep">·</text>
+          <text>已耗时 {{elapsedSeconds}}s</text>
+        </view>
+        <view class="recognizing-progress"><view class="recognizing-progress-bar"></view></view>
+        <view class="recognizing-hint">通常 10–40 秒，识别期间请勿关闭页面</view>
       </view>
-
-      <view class="btn-row">
-        <button
-          class="btn-primary main-btn"
-          loading="{{recognizing}}"
-          disabled="{{recognizing}}"
-          bindtap="onRecognize"
-        >
-          {{recognizing ? 'AI 识别中...' : 'AI 识别题目'}}
-        </button>
+      <view class="btn-row" wx:else>
+        <button class="btn-primary main-btn" bindtap="onRecognize">AI 识别题目</button>
         <view class="manual-link" wx:if="{{!showReview}}" bindtap="onOpenManualReview">手动录入</view>
       </view>
     </view>
