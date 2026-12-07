@@ -505,6 +505,7 @@ function renderMistakesPage() {
       subjectsMap.get(m.subject_id) || '',
       m.knowledge_point || '综合知识点',
       m.error_reason || '',
+      m.status === 'pending' && Number(m.correct_streak || 0) > 0 ? `巩固中 ${m.correct_streak}/2` : '',
       formatDate(m.created_at)
     ].filter(Boolean);
     metaLine.textContent = metaParts.join(' · ');
@@ -3195,7 +3196,7 @@ function bindEvents() {
     const res = store.gradePaper(state.activeGradePaper._id, state.gradeDraftResults || []);
     document.getElementById('dialog-grade-paper').close();
     if (res) {
-      showProgressToast(`已同步批改：做对 ${res.correctCount} 题标为已攻克，做错 ${res.wrongCount} 题保留待攻克`);
+      showProgressToast(`已同步批改：做对 ${res.correctCount} 题（${res.masteredCount} 题连对2次已攻克），做错 ${res.wrongCount} 题`);
     }
     renderCurrentPage();
   });

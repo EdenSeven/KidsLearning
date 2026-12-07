@@ -1185,6 +1185,7 @@ class MistakeStore {
     if (idx === -1) return null;
     const paper = this.db.papers[idx];
     let correctCount = 0;
+    let masteredCount = 0;
     let wrongCount = 0;
 
     for (const r of results) {
@@ -1193,16 +1194,24 @@ class MistakeStore {
       const nextReview = Number(m.review_count || 0) + 1;
       if (r.is_correct) {
         correctCount += 1;
+        const nextStreak = Number(m.correct_streak || 0) + 1;
+        const reachedMastery = nextStreak >= 2;
+        if (reachedMastery) masteredCount += 1;
         this.updateMistake(m._id, {
-          status: 'mastered',
-          review_count: nextReview
+          status: reachedMastery ? 'mastered' : 'pending',
+          review_count: nextReview,
+          correct_streak: nextStreak
         });
+        if (!reachedMastery) {
+          this._recordDailyProgress(paper.child_id, { reviewedDelta: 1 });
+        }
       } else {
         wrongCount += 1;
         const notePatch = r.ai_comment ? { wrong_reason_note: r.ai_comment } : {};
         this.updateMistake(m._id, {
           status: 'pending',
           review_count: nextReview,
+          correct_streak: 0,
           ...notePatch
         });
         this._recordDailyProgress(paper.child_id, { reviewedDelta: 1 });
@@ -1218,7 +1227,7 @@ class MistakeStore {
     };
     this.db.papers[idx] = updated;
     this._save();
-    return { paper: updated, correctCount, wrongCount };
+    return { paper: updated, correctCount, masteredCount, wrongCount };
   }
 
   deletePaper(paperId) {
