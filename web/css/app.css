@@ -4369,3 +4369,20 @@ body.is-user-role .m-nav-btn[data-manage-entry="true"],
 body.is-user-role .mobile-manage-subnav {
   display: none !important;
 }
+
+/* 大模型配置页：静态部署（GitHub Pages 等）的 CORS 说明 */
+.ai-cors-note {
+  margin: -4px 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.ai-cors-note strong {
+  color: var(--text-main);
+}

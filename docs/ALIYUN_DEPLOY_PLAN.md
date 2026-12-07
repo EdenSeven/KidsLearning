@@ -50,7 +50,8 @@
 
 ### 服务端（新增 `server/`）
 - `server/oss-client.js`：纯 Node.js `crypto` + `fetch` 实现的轻量 OSS `getObject` / `putObject` 客户端（未配置 `OSS_BUCKET` 时自动回退 `server/data/db.json`）。
-- `server/index.js`：HTTP 服务（兼容 FC 3.0 Custom Runtime / Node.js 20，端口 `process.env.PORT || 9000`），提供静态托管、`/api/health`、`/api/auth/me|login|logout`、`/api/state`（带 `expectedRev` 乐观锁 `409` 检测）、`/api/ai/chat`。
+- `server/index.js`：HTTP 服务（兼容 FC 3.0 Custom Runtime / Node.js 20，端口 `process.env.PORT || 9000`），提供静态托管、`/api/health`、`/api/auth/me|login|logout`、`/api/state`（带 `expectedRev` 乐观锁 `409` 检测）、`/api/ai/chat`、`/api/ai-proxy`。全部响应附带 CORS 头（回显 Origin + Allow-Credentials），专门兼容 GitHub Pages 等跨源静态前端。
+- **CORS 约束**：GitHub Pages 是纯静态站，浏览器带 `Authorization` 直连第三方大模型 API 必然触发预检并被拦截（上游无 `Access-Control-Allow-Origin`），前端无法绕过。静态部署必须按 `server/DEPLOY_ALIYUN.md` 第四节部署服务端代理，并在「系统设置 → 数据备份与云端同步」填写服务地址 + 家庭口令；`web/js/ai-service.js` 检测到已配置服务地址会自动经 `/api/ai-proxy` 转发。
 - `server/s.yaml` & `server/DEPLOY_ALIYUN.md`：Serverless Devs 部署模板与控制台配置说明。
 
 ### 前端（改造 `web/`）

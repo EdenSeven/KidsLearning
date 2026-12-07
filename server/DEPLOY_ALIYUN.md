@@ -87,3 +87,32 @@
 2. 在域名 DNS 解析添加对应的 CNAME 记录指向 FC 提供的公网地址。
 3. 开启 **HTTPS** 并申请/绑定阿里云免费 SSL 证书，路由规则将 `/*` 指向函数 `kids-learning-web`。
 4. 完成后手机浏览器打开 `https://cuoti.yourdomain.com`，即可解锁使用并「添加到主屏幕（PWA）」。
+
+---
+
+## 四、GitHub Pages 静态前端的 CORS 限制与接入（重要）
+
+若前端部署在 **GitHub Pages**（`https://<user>.github.io/<repo>/web/`）等纯静态托管，**浏览器直连第三方大模型 API 一定会失败**：
+
+```
+Access to fetch at 'https://xxx/v1/chat/completions' from origin 'https://xxx.github.io'
+has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header ...
+```
+
+原因：请求带 `Authorization` 头会触发 CORS 预检（OPTIONS），而多数国内大模型网关不返回 `Access-Control-Allow-Origin`。这是浏览器安全限制，**前端代码无法绕过**；同理也不应把 API Key 明文放在静态站点里。
+
+### 正确做法：走服务端 AI 代理
+1. 按本文第一~三节部署 `server/index.js`（FC / ECS / 本机均可），确保 `/api/ai-proxy` 与 `/api/ai/chat` 可访问。服务端已配置 CORS 头（`Access-Control-Allow-Origin` 回显来源 + `Allow-Credentials`），专门用于兼容跨源静态前端。
+2. 在前端 **「系统设置 → 数据备份与云端同步」** 填写该服务地址（如 `https://cuoti.yourdomain.com`），并用家庭口令解锁。
+   - 也可通过 URL 参数一次性注入：`https://<user>.github.io/<repo>/web/?fc=https://cuoti.yourdomain.com`
+3. 「直连大模型 API 模式」检测到已配置服务地址后会**自动经 `/api/ai-proxy` 转发**，不再发起注定失败的跨域直连；代理接口需要家庭口令，未解锁会给出明确提示。
+4. 更推荐 **「云端托管代理模式」**：把 `AI_API_KEY` 配在服务端环境变量（见第二节表格），浏览器完全不接触 Key，走 `/api/ai/chat`。
+
+### 三种模式对照
+| 模式 | Key 存放位置 | 纯静态 Pages 可用性 |
+| :--- | :--- | :--- |
+| 本地演示模式 | 无 | ✅ 可用（本地示例数据） |
+| 云端托管代理模式 | 服务端环境变量 | ✅ 需已配置服务地址并解锁 |
+| 直连大模型 API 模式 | 浏览器本地 | ⚠️ 仅在「同源后端」或「已填服务地址」时可用；纯静态直连必然被 CORS 拦截 |
+
+> 未配置服务地址时，前端会给出可操作的中文提示，而不是抛一句裸 CORS 报错。本地开发用 `server/dev-server.js`（8765）自带 `/api/ai-proxy`，同源直连失败会自动回退到它。

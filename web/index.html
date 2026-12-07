@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>知错智学 · AI 学情诊断与错题闭环</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=56">
+  <link rel="stylesheet" href="./css/app.css?v=57">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -600,6 +600,10 @@
             <button type="button" class="subj-card-btn" data-ai-mode="api">直连大模型 API 模式</button>
           </div>
 
+          <p class="ai-cors-note">
+            <strong>静态部署提示</strong>：GitHub Pages 等纯静态站点无法在浏览器里直连第三方大模型 API（会被 CORS 拦截）。请在「系统设置 → 数据备份与云端同步」填写服务端接口地址，或改用「云端托管代理模式（免填 Key）」。
+          </p>
+
           <div id="ai-profiles-list" class="ai-profiles-list"></div>
         </section>
       </section>
@@ -672,13 +676,16 @@
           </div>
           <div class="sync-config-grid">
             <label class="form-field">
-              <span>阿里云 FC 接口地址（同源部署可留空）</span>
+              <span>服务端接口地址 / FC 地址（同源部署可留空，同时用作 AI 代理）</span>
               <input type="url" id="input-fc-url" class="text-input" placeholder="同源部署留空，或填写 https://xxx.cn-hangzhou.fcapp.run">
             </label>
             <label class="form-field">
               <span>家庭访问口令（仅连接外部 FC 地址时需填写）</span>
               <input type="password" id="input-sync-token" class="text-input" placeholder="普通口令或管理员口令">
             </label>
+            <p class="card-sub" style="grid-column: 1 / -1; margin: 0;">
+              此地址同时作为 AI 代理使用：GitHub Pages 等静态站点直连大模型会被浏览器 CORS 拦截，填写地址并用家庭口令解锁后，「直连大模型 API 模式」会自动经服务端转发。
+            </p>
           </div>
           <div class="backup-actions">
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync">保存并连接同步</button>
@@ -1082,6 +1089,7 @@
           <label class="form-field">
             <span>API Base URL（兼容 /chat/completions）</span>
             <input type="url" id="ai-api-url" class="text-input" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" required>
+            <span class="card-sub">静态站点直连第三方 API 会被浏览器 CORS 拦截，需先配置服务端代理地址。</span>
           </label>
           <label class="form-field">
             <span>API Key</span>
@@ -1115,6 +1123,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=56"></script>
+  <script type="module" src="./js/app.js?v=57"></script>
 </body>
 </html>

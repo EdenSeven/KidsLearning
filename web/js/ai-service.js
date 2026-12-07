@@ -125,39 +125,54 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text',
 
     const cleanKey = String(apiKey || '').trim();
     if (/[^\x00-\xff]/.test(cleanKey)) {
+      clearTimeout(timer);
       throw new Error('API Key 包含中文或全角特殊字符，请检查是否粘贴了多余文字或标点。');
     }
 
+    const apiBase = store._apiBase();
+    // 填了外部服务地址就说明已有可用代理：跨域直连注定被 CORS 拦截，直接走代理，
+    // 避免先发一次必失败的预检请求、也避免控制台留下一句裸 CORS 报错。
+    const hasProxyBase = /^https?:\/\//i.test(apiBase);
+    const direct = () => fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cleanKey}`
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    const viaProxy = () => proxyAiRequest(apiBase, {
+      targetUrl: endpoint, method: 'POST', apiKey: cleanKey, payload: body, signal: controller.signal
+    });
+
     try {
-      res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cleanKey}`
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
+      res = hasProxyBase ? await viaProxy() : await direct();
     } catch (err) {
       if (err?.name === 'AbortError') {
         clearTimeout(timer);
         throw new Error(`请求超时（>${Math.round(timeoutMs / 1000)}秒），建议在「大模型配置」切换更快的模型（如 mimo-v2.6-flash / qwen-plus）`);
       }
-      // 浏览器直连被 CORS 拦截时，自动回退同源 /api/ai-proxy 转发
+      if (hasProxyBase) {
+        clearTimeout(timer);
+        throw new Error(`服务端 AI 代理请求失败：${err.message}。${CORS_PROXY_HINT}`);
+      }
+      // 同源部署（_apiBase() === '.'）仍先直连，被 CORS 拦截后回退同源 /api/ai-proxy
       try {
-        res = await fetch(`${store._apiBase()}/api/ai-proxy`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ targetUrl: endpoint, method: 'POST', apiKey, payload: body }),
-          signal: controller.signal
-        });
+        res = await viaProxy();
       } catch {
         clearTimeout(timer);
-        throw new Error(`网络请求失败（直连遇 CORS 拦截，且本地代理不可用）：${err.message}`);
+        throw new Error(CORS_PROXY_HINT);
       }
     } finally {
       clearTimeout(timer);
+    }
+
+    if (res.status === 401) {
+      throw new Error(AUTH_HINT);
+    }
+    if (hasProxyBase && (res.status === 404 || res.status === 405)) {
+      throw new Error(`服务端未找到 AI 代理接口 /api/ai-proxy（HTTP ${res.status}）。${CORS_PROXY_HINT}`);
     }
   }
 
@@ -187,19 +202,23 @@ export async function fetchProviderModels({ apiUrl, apiKey }) {
     throw new Error('请先填写 API Base URL 和 API Key');
   }
   const endpoint = `${apiUrl.replace(/\/+$/, '')}/models`;
+  const apiBase = store._apiBase();
+  const hasProxyBase = /^https?:\/\//i.test(apiBase);
+  const viaProxy = () => proxyAiRequest(apiBase, { targetUrl: endpoint, method: 'GET', apiKey });
   let res;
   try {
-    res = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${apiKey}` }
-    });
+    res = hasProxyBase
+      ? await viaProxy()
+      : await fetch(endpoint, { headers: { Authorization: `Bearer ${apiKey}` } });
   } catch {
-    res = await fetch(`${store._apiBase()}/api/ai-proxy`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: store._apiHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ targetUrl: endpoint, method: 'GET', apiKey })
-    });
+    if (hasProxyBase) throw new Error(CORS_PROXY_HINT);
+    try {
+      res = await viaProxy();
+    } catch {
+      throw new Error(CORS_PROXY_HINT);
+    }
   }
+  if (res.status === 401) throw new Error(AUTH_HINT);
   if (!res.ok) {
     throw new Error(`接口返回 ${res.status}，请手动输入模型列表`);
   }
