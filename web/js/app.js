@@ -908,6 +908,13 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
   bodyEl.appendChild(summaryEl);
 
   if (Array.isArray(report.root_causes) && report.root_causes.length > 0) {
+    const weakTitle = document.createElement('div');
+    weakTitle.className = 'ai-diag-sec-title';
+    const weakDot = document.createElement('span');
+    weakDot.className = 'ai-diag-sec-dot';
+    weakTitle.append(weakDot, document.createTextNode('薄弱根因定位'));
+    bodyEl.appendChild(weakTitle);
+
     const weakList = document.createElement('div');
     weakList.className = 'ai-weak-list';
 
@@ -958,8 +965,8 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = 'btn btn-ghost btn-xs';
-      filterBtn.textContent = '看错题';
+      filterBtn.className = 'btn btn-secondary btn-xs';
+      filterBtn.textContent = '查看错题 →';
       filterBtn.addEventListener('click', () => {
         state.mistakesSubjectId = state.analyticsSubjectId;
         state.mistakesSemesterMode = state.analyticsSemesterMode;
@@ -978,44 +985,86 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
   }
 
   if (Array.isArray(report.action_plan) && report.action_plan.length > 0) {
+    const planTitle = document.createElement('div');
+    planTitle.className = 'ai-diag-sec-title';
+    const planDot = document.createElement('span');
+    planDot.className = 'ai-diag-sec-dot is-green';
+    planTitle.append(planDot, document.createTextNode(`本周靶向调整行动（${report.action_plan.length} 步）`));
+    bodyEl.appendChild(planTitle);
+
     const planBox = document.createElement('div');
     planBox.className = 'ai-plan-open-box';
-    const planTitle = document.createElement('div');
-    planTitle.className = 'ai-plan-open-title';
-    planTitle.textContent = `本周靶向调整行动（${report.action_plan.length} 步）`;
     const ol = document.createElement('ol');
-    ol.className = 'ai-plan-list';
-    for (const step of report.action_plan) {
+    ol.className = 'ai-plan-timeline';
+    report.action_plan.forEach((step, idx) => {
       const li = document.createElement('li');
-      li.textContent = step;
+      li.className = 'ai-plan-step';
+      const num = document.createElement('span');
+      num.className = 'ai-plan-step-num';
+      num.textContent = String(idx + 1);
+      li.append(num, document.createTextNode(step));
       ol.appendChild(li);
+    });
+    planBox.appendChild(ol);
+
+    const validTargetIds = (report.target_mistake_ids || []).filter((id) =>
+      scopedMistakes.some((m) => m._id === id)
+    );
+    const idsToShow = validTargetIds.length > 0
+      ? validTargetIds
+      : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
+
+    if (idsToShow.length > 0) {
+      const targetWrap = document.createElement('div');
+      targetWrap.className = 'ai-target-questions';
+      const targetSub = document.createElement('div');
+      targetSub.className = 'ai-diag-sec-title';
+      targetSub.textContent = `关联靶向重做试题（${idsToShow.length} 道，点击直接重做）`;
+      const qList = document.createElement('div');
+      qList.className = 'ai-target-q-list';
+      idsToShow.forEach((id, i) => {
+        const m = scopedMistakes.find((x) => x._id === id);
+        if (!m) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ai-target-q-btn';
+        const txt = document.createElement('span');
+        txt.className = 'ai-target-q-text';
+        txt.textContent = `${i + 1}. ${richContentToPlainSummary(m.question_md)}`;
+        const tag = document.createElement('span');
+        tag.className = 'ai-target-q-tag';
+        tag.textContent = m.knowledge_point ? `${m.knowledge_point} · 重做 →` : '重做 →';
+        btn.append(txt, tag);
+        btn.addEventListener('click', () => openDetailDialog(m._id));
+        qList.appendChild(btn);
+      });
+      targetWrap.append(targetSub, qList);
+      planBox.appendChild(targetWrap);
     }
-    planBox.append(planTitle, ol);
+
     bodyEl.appendChild(planBox);
 
     const footerActions = document.createElement('div');
     footerActions.className = 'ai-hero-footer-actions';
 
+    const hint = document.createElement('span');
+    hint.className = 'ai-footer-hint';
+    hint.textContent = `已自动匹配 ${idsToShow.length} 道针对性错题`;
+
     const targetBtn = document.createElement('button');
     targetBtn.type = 'button';
     targetBtn.className = 'btn btn-primary btn-sm';
-    const validTargetIds = (report.target_mistake_ids || []).filter((id) =>
-      scopedMistakes.some((m) => m._id === id)
-    );
-    targetBtn.textContent = `生成补弱卷 (${validTargetIds.length || Math.min(4, scopedMistakes.length)} 题)`;
+    targetBtn.textContent = `生成补弱卷 (${idsToShow.length} 题)`;
     targetBtn.addEventListener('click', () => {
-      const idsToPrint = validTargetIds.length > 0
-        ? validTargetIds
-        : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
       state.printMode = 'paper';
       state.printSource = 'practice';
       state.practiceSubjectId = state.analyticsSubjectId;
-      state.practiceSelectedIds = new Set(idsToPrint);
+      state.practiceSelectedIds = new Set(idsToShow);
       renderPrintPaper();
       document.getElementById('dialog-print').showModal();
     });
 
-    footerActions.appendChild(targetBtn);
+    footerActions.append(hint, targetBtn);
     bodyEl.appendChild(footerActions);
   }
 }

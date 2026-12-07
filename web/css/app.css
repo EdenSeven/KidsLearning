@@ -3324,21 +3324,49 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
+.ai-diag-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 4px 0 8px;
+}
+
+.ai-diag-sec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.ai-diag-sec-dot.is-green {
+  background: var(--emerald);
+}
+
 .ai-weak-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .ai-weak-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  gap: 14px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-weak-row:last-child {
+  border-bottom: none;
+}
+
+.ai-weak-row .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ai-weak-main {
@@ -3369,6 +3397,13 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-footer-hint {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .ai-plan-details {
@@ -4080,29 +4115,114 @@ dialog.modal-dialog::backdrop {
 }
 
 .ai-plan-open-box {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  margin-top: 2px;
 }
 
-.ai-plan-open-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-main);
-  margin-bottom: 8px;
-}
-
-.ai-plan-open-box .ai-plan-list {
+.ai-plan-timeline {
+  position: relative;
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0 0 0 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-plan-timeline::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.ai-plan-step {
+  position: relative;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-main);
+}
+
+.ai-plan-step-num {
+  position: absolute;
+  left: -28px;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.ai-plan-step:first-child .ai-plan-step-num {
+  background: var(--accent-grad);
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+.ai-target-questions {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13.5px;
-  line-height: 1.55;
+}
+
+.ai-target-q-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+@media (min-width: 768px) {
+  .ai-target-q-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ai-target-q-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
   color: var(--text-main);
+  text-align: left;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+.ai-target-q-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ai-target-q-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-target-q-tag {
+  font-size: 11px;
+  color: var(--accent-blue);
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .reports-kpi-grid {
