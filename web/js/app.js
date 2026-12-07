@@ -1398,94 +1398,72 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
     footerActions.append(progressEl, targetBtn);
     bodyEl.appendChild(footerActions);
 
-    const renderTasks = () => {
-      const freshReport = store.getLatestAiReport(child._id, state.analyticsSubjectId) || report;
-      const doneMap = freshReport.task_done || {};
-      taskListEl.replaceChildren();
+    taskItems.forEach((task, idx) => {
+      const row = document.createElement('div');
+      row.className = 'ai-task-row';
 
-      let doneCount = 0;
-      taskItems.forEach((task, idx) => {
-        const prevTasks = taskItems.slice(0, idx);
-        const locked = Boolean(task.requires_prev && prevTasks.some((pt) => !doneMap[pt.id]));
-        const isDone = !locked && Boolean(doneMap[task.id]);
-        if (isDone) doneCount += 1;
+      const left = document.createElement('div');
+      left.className = 'ai-task-left';
 
-        const row = document.createElement('div');
-        row.className = `ai-task-row${isDone ? ' is-done' : ''}`;
+      const stepNum = document.createElement('span');
+      stepNum.className = 'ai-task-step-num';
+      stepNum.textContent = String(idx + 1);
 
-        const left = document.createElement('div');
-        left.className = 'ai-task-left';
+      const info = document.createElement('div');
+      const titleEl = document.createElement('div');
+      titleEl.className = 'ai-task-title';
+      titleEl.textContent = task.title;
+      info.appendChild(titleEl);
 
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.className = 'ai-task-check';
-        cb.checked = isDone;
-        cb.disabled = locked;
-        cb.setAttribute('aria-label', task.title);
-        cb.addEventListener('change', () => {
-          store.updateAiReportTaskDone(freshReport._id, { [task.id]: cb.checked });
-          renderTasks();
+      if (Array.isArray(task.chips) && task.chips.length > 0) {
+        const metaEl = document.createElement('div');
+        metaEl.className = 'ai-task-meta';
+        task.chips.forEach((c) => {
+          const chip = document.createElement('span');
+          chip.className = 'ai-q-chip';
+          chip.textContent = c;
+          metaEl.appendChild(chip);
         });
+        info.appendChild(metaEl);
+      }
 
-        const info = document.createElement('div');
-        const titleEl = document.createElement('div');
-        titleEl.className = 'ai-task-title';
-        titleEl.textContent = task.title;
-        info.appendChild(titleEl);
+      if (task.rule) {
+        const ruleEl = document.createElement('div');
+        ruleEl.className = 'ai-task-rule';
+        ruleEl.textContent = task.rule;
+        info.appendChild(ruleEl);
+      }
 
-        if (Array.isArray(task.chips) && task.chips.length > 0) {
-          const metaEl = document.createElement('div');
-          metaEl.className = 'ai-task-meta';
-          task.chips.forEach((c) => {
-            const chip = document.createElement('span');
-            chip.className = 'ai-q-chip';
-            chip.textContent = c;
-            metaEl.appendChild(chip);
-          });
-          info.appendChild(metaEl);
+      left.append(stepNum, info);
+
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'ai-task-action-btn';
+      actionBtn.textContent = task.btn_label || '开始练习 →';
+      actionBtn.addEventListener('click', () => {
+        if (task.type === 'redo' && idsToShow[0]) {
+          openDetailDialog(idsToShow[0]);
+          return;
         }
-
-        if (task.rule) {
-          const ruleEl = document.createElement('div');
-          ruleEl.className = 'ai-task-rule';
-          ruleEl.textContent = task.rule;
-          info.appendChild(ruleEl);
+        if (task.type === 'variant' && idsToShow[0]) {
+          openDetailDialog(idsToShow[0]);
+          state.detailTab = 'variant';
+          syncDetailTabView();
+          return;
         }
-
-        left.append(cb, info);
-
-        const actionBtn = document.createElement('button');
-        actionBtn.type = 'button';
-        actionBtn.className = 'ai-task-action-btn';
-        actionBtn.disabled = locked;
-        actionBtn.textContent = locked ? '完成前两项解锁' : (task.btn_label || '开始练习 →');
-        actionBtn.addEventListener('click', () => {
-          if (task.type === 'redo' && idsToShow[0]) {
-            openDetailDialog(idsToShow[0]);
-            return;
-          }
-          if (task.type === 'variant' && idsToShow[0]) {
-            openDetailDialog(idsToShow[0]);
-            state.detailTab = 'variant';
-            syncDetailTabView();
-            return;
-          }
-          state.printMode = 'paper';
-          state.printSource = 'practice';
-          state.practiceSubjectId = state.analyticsSubjectId;
-          state.practiceSelectedIds = new Set(idsToShow);
-          renderPrintPaper();
-          document.getElementById('dialog-print').showModal();
-        });
-
-        row.append(left, actionBtn);
-        taskListEl.appendChild(row);
+        state.printMode = 'paper';
+        state.printSource = 'practice';
+        state.practiceSubjectId = state.analyticsSubjectId;
+        state.practiceSelectedIds = new Set(idsToShow);
+        renderPrintPaper();
+        document.getElementById('dialog-print').showModal();
       });
 
-      progressEl.textContent = `当前完成进度：${doneCount} / ${taskItems.length} 项任务 · 已匹配 ${idsToShow.length} 道错题`;
-    };
+      row.append(left, actionBtn);
+      taskListEl.appendChild(row);
+    });
 
-    renderTasks();
+    progressEl.textContent = `已自动匹配 ${idsToShow.length} 道针对性错题（含原题重做与变式巩固）`;
   }
 }
 
