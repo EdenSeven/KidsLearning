@@ -1192,70 +1192,69 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
   }
   metaEl.textContent = metaParts.join(' · ');
 
-  const summaryEl = document.createElement('div');
-  summaryEl.className = 'ai-diag-summary';
-  summaryEl.textContent = report.summary;
-  bodyEl.appendChild(summaryEl);
+  const pendingCount = scopedMistakes.filter((m) => m.status === 'pending').length;
 
+  // 1. 核心结论区（左侧待攻克徽章 + 右侧结论）
+  const summaryBox = document.createElement('div');
+  summaryBox.className = 'ai-summary-box';
+
+  const statBadge = document.createElement('div');
+  statBadge.className = `ai-stat-badge${pendingCount === 0 ? ' is-clear' : ''}`;
+  const statNum = document.createElement('div');
+  statNum.className = 'ai-stat-num';
+  statNum.textContent = `${pendingCount} 道`;
+  const statLbl = document.createElement('div');
+  statLbl.className = 'ai-stat-label';
+  statLbl.textContent = pendingCount === 0 ? '全部已攻克' : '待攻克错题';
+  statBadge.append(statNum, statLbl);
+
+  const summaryText = document.createElement('div');
+  summaryText.className = 'ai-summary-text';
+  summaryText.textContent = report.summary;
+
+  summaryBox.append(statBadge, summaryText);
+  bodyEl.appendChild(summaryBox);
+
+  // 2. 核心薄弱根因（高优先 + 可折叠次要巩固项）
   if (Array.isArray(report.root_causes) && report.root_causes.length > 0) {
+    const causes = report.root_causes.slice(0, 4);
+    let highCauses = causes.filter((rc) => rc.severity === 'high');
+    let secondaryCauses = causes.filter((rc) => rc.severity !== 'high');
+    if (highCauses.length === 0) {
+      highCauses = causes.slice(0, 2);
+      secondaryCauses = causes.slice(2);
+    }
+
     const weakTitle = document.createElement('div');
     weakTitle.className = 'ai-diag-sec-title';
     const weakDot = document.createElement('span');
     weakDot.className = 'ai-diag-sec-dot';
-    weakTitle.append(weakDot, document.createTextNode('薄弱根因定位'));
+    weakTitle.append(weakDot, document.createTextNode('核心薄弱根因（高优先突破）'));
     bodyEl.appendChild(weakTitle);
 
-    const weakList = document.createElement('div');
-    weakList.className = 'ai-weak-list';
-
     const kpSet = new Set(scopedMistakes.map((m) => m.knowledge_point).filter(Boolean));
-    report.root_causes.slice(0, 4).forEach((rc) => {
+    const renderCauseRow = (rc, isSecondary = false) => {
       const row = document.createElement('div');
-      row.className = 'ai-weak-row';
-
-      const main = document.createElement('div');
-      main.className = 'ai-weak-main';
+      row.className = 'ai-cause-item';
 
       const head = document.createElement('div');
-      head.className = 'ai-weak-head';
-      const sev = document.createElement('span');
-      sev.className = `ai-severity-tag ${rc.severity === 'high' ? 'is-high' : 'is-medium'}`;
-      sev.textContent = rc.severity === 'high' ? '高优先' : '需巩固';
+      head.className = 'ai-cause-header';
+      const headLeft = document.createElement('div');
+      headLeft.className = 'ai-cause-header-left';
+      if (!isSecondary) {
+        const sev = document.createElement('span');
+        sev.className = 'ai-tag-high';
+        sev.textContent = '高优先';
+        headLeft.appendChild(sev);
+      }
       const t = document.createElement('span');
       t.className = 'ai-cause-title';
       t.textContent = rc.title;
-      head.append(sev, t);
-      main.appendChild(head);
-
-      if (rc.cause || rc.adjustment) {
-        if (rc.cause) {
-          const causeEl = document.createElement('p');
-          causeEl.className = 'ai-weak-cause';
-          const lbl = document.createElement('span');
-          lbl.className = 'ai-weak-label';
-          lbl.textContent = '薄弱根因';
-          causeEl.append(lbl, document.createTextNode(rc.cause));
-          main.appendChild(causeEl);
-        }
-        if (rc.adjustment) {
-          const adjEl = document.createElement('p');
-          adjEl.className = 'ai-weak-adjust';
-          const lbl = document.createElement('span');
-          lbl.className = 'ai-weak-label is-adjust';
-          lbl.textContent = '如何调整';
-          adjEl.append(lbl, document.createTextNode(rc.adjustment));
-          main.appendChild(adjEl);
-        }
-      } else if (rc.detail) {
-        const detail = document.createElement('p');
-        detail.className = 'ai-weak-detail';
-        detail.textContent = rc.detail;
-        main.appendChild(detail);
-      }
+      headLeft.appendChild(t);
 
       const filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = 'btn btn-secondary btn-xs';
+      filterBtn.className = 'btn btn-ghost btn-xs';
       filterBtn.textContent = '查看错题 →';
       filterBtn.addEventListener('click', () => {
         state.mistakesSubjectId = state.analyticsSubjectId;
@@ -1267,51 +1266,121 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
         switchPage('mistakes');
       });
 
-      row.append(main, filterBtn);
-      weakList.appendChild(row);
-    });
+      head.append(headLeft, filterBtn);
+      row.appendChild(head);
 
-    bodyEl.appendChild(weakList);
+      const detail = document.createElement('div');
+      detail.className = 'ai-cause-detail';
+      if (rc.cause || rc.adjustment) {
+        if (rc.cause) {
+          const p = document.createElement('div');
+          const lbl = document.createElement('span');
+          lbl.className = 'ai-cause-symptom';
+          lbl.textContent = '症结：';
+          p.append(lbl, document.createTextNode(rc.cause));
+          detail.appendChild(p);
+        }
+        if (rc.adjustment) {
+          const p = document.createElement('div');
+          const lbl = document.createElement('span');
+          lbl.className = 'ai-cause-action';
+          lbl.textContent = '微动作：';
+          p.append(lbl, document.createTextNode(rc.adjustment));
+          detail.appendChild(p);
+        }
+      } else if (rc.detail) {
+        detail.textContent = rc.detail;
+      }
+      row.appendChild(detail);
+      return row;
+    };
+
+    const highList = document.createElement('div');
+    highList.className = 'ai-cause-list';
+    highCauses.forEach((rc) => highList.appendChild(renderCauseRow(rc, false)));
+    bodyEl.appendChild(highList);
+
+    if (secondaryCauses.length > 0) {
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'ai-toggle-secondary';
+      toggleBtn.textContent = `▸ 展开次要巩固项（${secondaryCauses.length} 项）`;
+
+      const secList = document.createElement('div');
+      secList.className = 'ai-secondary-list';
+      secList.hidden = true;
+      secondaryCauses.forEach((rc) => secList.appendChild(renderCauseRow(rc, true)));
+
+      toggleBtn.addEventListener('click', () => {
+        const nextHidden = !secList.hidden;
+        secList.hidden = nextHidden;
+        toggleBtn.textContent = nextHidden
+          ? `▸ 展开次要巩固项（${secondaryCauses.length} 项）`
+          : '▾ 收起次要巩固项';
+      });
+
+      bodyEl.append(toggleBtn, secList);
+    }
   }
 
-  if (Array.isArray(report.action_plan) && report.action_plan.length > 0) {
+  // 3. 本周靶向练习清单（可交互任务队列）
+  const validTargetIds = (report.target_mistake_ids || []).filter((id) =>
+    scopedMistakes.some((m) => m._id === id)
+  );
+  const idsToShow = validTargetIds.length > 0
+    ? validTargetIds
+    : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
+
+  const taskItems = Array.isArray(report.tasks) && report.tasks.length > 0
+    ? report.tasks
+    : (Array.isArray(report.action_plan) && report.action_plan.length > 0
+        ? [
+            {
+              id: 'task_1',
+              type: 'redo',
+              title: `任务 1：原题重做 · 摸底过关（${Math.max(1, Math.min(2, idsToShow.length))} 道）`,
+              chips: scopedMistakes.filter((m) => idsToShow.includes(m._id)).slice(0, 2).map((m, i) => `#${i + 1} ${m.knowledge_point || '错题'}`),
+              rule: report.action_plan[0] || '独立重做核心错题并口述思路',
+              btn_label: '开始重做 →',
+              requires_prev: false
+            },
+            {
+              id: 'task_2',
+              type: 'variant',
+              title: '任务 2：薄弱项变式巩固 · 专项突破',
+              chips: ['同类型变式训练'],
+              rule: report.action_plan[1] || '完成对应变式题并核对解题步骤',
+              btn_label: '开始练习 →',
+              requires_prev: false
+            },
+            {
+              id: 'task_3',
+              type: 'verify',
+              title: `任务 3：综合混合验收 · 摘帽测试（${Math.max(1, idsToShow.length)} 道）`,
+              chips: ['限时独立作答', '回代验算'],
+              rule: report.action_plan[report.action_plan.length - 1] || '连续做对 2 次即可自动标记为已攻克',
+              btn_label: '开始验收 →',
+              requires_prev: true
+            }
+          ]
+        : []);
+
+  if (taskItems.length > 0 || idsToShow.length > 0) {
     const planTitle = document.createElement('div');
     planTitle.className = 'ai-diag-sec-title';
     const planDot = document.createElement('span');
     planDot.className = 'ai-diag-sec-dot is-green';
-    planTitle.append(planDot, document.createTextNode(`本周靶向调整行动（${report.action_plan.length} 步）`));
+    planTitle.append(planDot, document.createTextNode(`本周靶向练习清单（共 ${taskItems.length} 项）`));
     bodyEl.appendChild(planTitle);
 
-    const planBox = document.createElement('div');
-    planBox.className = 'ai-plan-open-box';
-    const ol = document.createElement('ol');
-    ol.className = 'ai-plan-timeline';
-    report.action_plan.forEach((step, idx) => {
-      const li = document.createElement('li');
-      li.className = 'ai-plan-step';
-      const num = document.createElement('span');
-      num.className = 'ai-plan-step-num';
-      num.textContent = String(idx + 1);
-      li.append(num, document.createTextNode(step));
-      ol.appendChild(li);
-    });
-    planBox.appendChild(ol);
-
-    const validTargetIds = (report.target_mistake_ids || []).filter((id) =>
-      scopedMistakes.some((m) => m._id === id)
-    );
-    const idsToShow = validTargetIds.length > 0
-      ? validTargetIds
-      : scopedMistakes.filter((m) => m.status === 'pending').slice(0, 4).map((m) => m._id);
-
-    bodyEl.appendChild(planBox);
+    const taskListEl = document.createElement('div');
+    taskListEl.className = 'ai-task-list';
+    bodyEl.appendChild(taskListEl);
 
     const footerActions = document.createElement('div');
     footerActions.className = 'ai-hero-footer-actions';
-
-    const hint = document.createElement('span');
-    hint.className = 'ai-footer-hint';
-    hint.textContent = `已自动匹配 ${idsToShow.length} 道针对性错题`;
+    const progressEl = document.createElement('span');
+    progressEl.className = 'ai-footer-hint';
 
     const targetBtn = document.createElement('button');
     targetBtn.type = 'button';
@@ -1326,8 +1395,97 @@ function renderAiDiagnosisBlock(child, scopedMistakes) {
       document.getElementById('dialog-print').showModal();
     });
 
-    footerActions.append(hint, targetBtn);
+    footerActions.append(progressEl, targetBtn);
     bodyEl.appendChild(footerActions);
+
+    const renderTasks = () => {
+      const freshReport = store.getLatestAiReport(child._id, state.analyticsSubjectId) || report;
+      const doneMap = freshReport.task_done || {};
+      taskListEl.replaceChildren();
+
+      let doneCount = 0;
+      taskItems.forEach((task, idx) => {
+        const prevTasks = taskItems.slice(0, idx);
+        const locked = Boolean(task.requires_prev && prevTasks.some((pt) => !doneMap[pt.id]));
+        const isDone = !locked && Boolean(doneMap[task.id]);
+        if (isDone) doneCount += 1;
+
+        const row = document.createElement('div');
+        row.className = `ai-task-row${isDone ? ' is-done' : ''}`;
+
+        const left = document.createElement('div');
+        left.className = 'ai-task-left';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'ai-task-check';
+        cb.checked = isDone;
+        cb.disabled = locked;
+        cb.setAttribute('aria-label', task.title);
+        cb.addEventListener('change', () => {
+          store.updateAiReportTaskDone(freshReport._id, { [task.id]: cb.checked });
+          renderTasks();
+        });
+
+        const info = document.createElement('div');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ai-task-title';
+        titleEl.textContent = task.title;
+        info.appendChild(titleEl);
+
+        if (Array.isArray(task.chips) && task.chips.length > 0) {
+          const metaEl = document.createElement('div');
+          metaEl.className = 'ai-task-meta';
+          task.chips.forEach((c) => {
+            const chip = document.createElement('span');
+            chip.className = 'ai-q-chip';
+            chip.textContent = c;
+            metaEl.appendChild(chip);
+          });
+          info.appendChild(metaEl);
+        }
+
+        if (task.rule) {
+          const ruleEl = document.createElement('div');
+          ruleEl.className = 'ai-task-rule';
+          ruleEl.textContent = task.rule;
+          info.appendChild(ruleEl);
+        }
+
+        left.append(cb, info);
+
+        const actionBtn = document.createElement('button');
+        actionBtn.type = 'button';
+        actionBtn.className = 'ai-task-action-btn';
+        actionBtn.disabled = locked;
+        actionBtn.textContent = locked ? '完成前两项解锁' : (task.btn_label || '开始练习 →');
+        actionBtn.addEventListener('click', () => {
+          if (task.type === 'redo' && idsToShow[0]) {
+            openDetailDialog(idsToShow[0]);
+            return;
+          }
+          if (task.type === 'variant' && idsToShow[0]) {
+            openDetailDialog(idsToShow[0]);
+            state.detailTab = 'variant';
+            syncDetailTabView();
+            return;
+          }
+          state.printMode = 'paper';
+          state.printSource = 'practice';
+          state.practiceSubjectId = state.analyticsSubjectId;
+          state.practiceSelectedIds = new Set(idsToShow);
+          renderPrintPaper();
+          document.getElementById('dialog-print').showModal();
+        });
+
+        row.append(left, actionBtn);
+        taskListEl.appendChild(row);
+      });
+
+      progressEl.textContent = `当前完成进度：${doneCount} / ${taskItems.length} 项任务 · 已匹配 ${idsToShow.length} 道错题`;
+    };
+
+    renderTasks();
   }
 }
 

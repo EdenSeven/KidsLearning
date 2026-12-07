@@ -1165,6 +1165,17 @@ class MistakeStore {
     return saved;
   }
 
+  updateAiReportTaskDone(reportId, taskDone) {
+    const idx = (this.db.ai_reports || []).findIndex((r) => r._id === reportId);
+    if (idx === -1) return null;
+    this.db.ai_reports[idx] = {
+      ...this.db.ai_reports[idx],
+      task_done: { ...(this.db.ai_reports[idx].task_done || {}), ...taskDone }
+    };
+    this._save();
+    return this.db.ai_reports[idx];
+  }
+
   // ==================== 组卷记录与批改回流 ====================
   getPapers(childId) {
     return (this.db.papers || [])

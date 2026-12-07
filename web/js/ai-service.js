@@ -752,6 +752,9 @@ export async function generateWeaknessDiagnosis({ child, mistakes, scopeLabel, s
     const targetIds = sampledItems.slice(0, 4).map((m) => m.id);
     const topKpNames = fullStats.top_weak_knowledge_points.slice(0, 3).map((k) => k.knowledge_point).join('、') || '基础巩固';
     const topTagNames = fullStats.top_stuck_tags.slice(0, 3).map((t) => t.tag).join('、');
+    const firstKp = fullStats.top_weak_knowledge_points[0]?.knowledge_point || '核心薄弱点';
+    const secondKp = fullStats.top_weak_knowledge_points[1]?.knowledge_point || '审题与计算';
+    const redoChips = sampledItems.slice(0, 2).map((m, i) => `#${i + 1} ${m.knowledge_point || '错题'}`);
 
     return {
       child_id: child._id,
@@ -761,10 +764,39 @@ export async function generateWeaknessDiagnosis({ child, mistakes, scopeLabel, s
       stats_meta: statsMeta,
       summary: `${child.name}在「${scopeLabel}」共录入 ${mistakes.length} 题（待攻克 ${activeList.length} 题，已攻克率 ${fullStats.overview.mastery_rate}），核心薄弱点集中在：${topKpNames}${topTagNames ? `；高频微观卡点为：${topTagNames}` : ''}。`,
       root_causes: rootCauses,
+      tasks: [
+        {
+          id: 'task_1',
+          type: 'redo',
+          title: `任务 1：原题重做 · 摸底过关（${Math.max(1, Math.min(2, targetIds.length))} 道）`,
+          chips: redoChips.length ? redoChips : [firstKp],
+          rule: '过关标准：独立审题作答并口述思路，全对即可进入变式巩固',
+          btn_label: '开始重做 →',
+          requires_prev: false
+        },
+        {
+          id: 'task_2',
+          type: 'variant',
+          title: '任务 2：薄弱项变式巩固 · 专项突破（4 道）',
+          chips: [`${firstKp} ×2`, `${secondKp} ×2`],
+          rule: '过关标准：圈画关键词或列清步骤，正确率 ≥ 75%',
+          btn_label: '开始练习 →',
+          requires_prev: false
+        },
+        {
+          id: 'task_3',
+          type: 'verify',
+          title: `任务 3：综合混合验收 · 摘帽测试（${Math.max(2, targetIds.length)} 道）`,
+          chips: ['限时独立作答', '回代验算'],
+          rule: '过关标准：连续做对 2 次，自动将薄弱题标记为【已攻克】',
+          btn_label: '开始验收 →',
+          requires_prev: true
+        }
+      ],
       action_plan: [
-        `第 1-2 天：重点攻克「${fullStats.top_weak_knowledge_points[0]?.knowledge_point || '核心薄弱点'}」，要求孩子口述解题思路后再动笔。`,
-        `第 3-4 天：集中训练「${fullStats.top_weak_knowledge_points[1]?.knowledge_point || '审题与计算'}」，做题时用笔圈出关键数量词或边界词。`,
-        `第 5-6 天：在「举一反三」页完成对应变式题，并让孩子反过来给家长讲一遍。`,
+        `第 1-2 天：重点攻克「${firstKp}」，要求孩子口述解题思路后再动笔。`,
+        `第 3-4 天：集中训练「${secondKp}」，做题时用笔圈出关键数量词或边界词。`,
+        `第 5-6 天：完成对应变式题巩固，并让孩子反过来给家长讲一遍。`,
         `第 7 天：一键导出下方 ${targetIds.length} 道「AI 靶向补弱卷」进行限时复测。`
       ],
       target_mistake_ids: targetIds
@@ -806,6 +838,35 @@ ${scopeFocusInstruction}
       "mistake_ids": ["关联的错题 id 数组"]
     }
   ],
+  "tasks": [
+    {
+      "id": "task_1",
+      "type": "redo",
+      "title": "任务 1：原题重做 · 摸底过关（2 道）",
+      "chips": ["#1 知识点短签", "#2 知识点短签"],
+      "rule": "过关标准：独立审题并口述思路，全对解锁变式巩固",
+      "btn_label": "开始重做 →",
+      "requires_prev": false
+    },
+    {
+      "id": "task_2",
+      "type": "variant",
+      "title": "任务 2：薄弱项变式巩固 · 专项突破（4 道）",
+      "chips": ["薄弱点A ×2", "薄弱点B ×2"],
+      "rule": "过关标准：写清关键步骤或标注，正确率 ≥ 75%",
+      "btn_label": "开始练习 →",
+      "requires_prev": false
+    },
+    {
+      "id": "task_3",
+      "type": "verify",
+      "title": "任务 3：综合混合验收 · 摘帽测试（4 道）",
+      "chips": ["限时作答", "回代验算"],
+      "rule": "过关标准：连续做对 2 次，自动将薄弱题标记为【已攻克】",
+      "btn_label": "开始验收 →",
+      "requires_prev": true
+    }
+  ],
   "action_plan": ["第1-2天...", "第3-4天...", "第5-6天...", "第7天..."],
   "target_mistake_ids": ["最值得优先重做并组卷的 4-6 个错题 id"]
 }`;
@@ -832,6 +893,18 @@ ${scopeFocusInstruction}
     mistake_ids: (Array.isArray(rc.mistake_ids) ? rc.mistake_ids : []).filter((id) => activeIdSet.has(id))
   }));
 
+  const normalizedTasks = Array.isArray(parsed.tasks) && parsed.tasks.length > 0
+    ? parsed.tasks.slice(0, 4).map((t, i) => ({
+        id: String(t?.id || `task_${i + 1}`),
+        type: String(t?.type || (i === 0 ? 'redo' : i === 1 ? 'variant' : 'verify')),
+        title: String(t?.title || `任务 ${i + 1}`),
+        chips: Array.isArray(t?.chips) ? t.chips.map((c) => String(c)).slice(0, 4) : [],
+        rule: String(t?.rule || ''),
+        btn_label: String(t?.btn_label || (i === 0 ? '开始重做 →' : '开始练习 →')),
+        requires_prev: Boolean(t?.requires_prev)
+      }))
+    : [];
+
   return {
     child_id: child._id,
     subject_id: normalizedSubjectId,
@@ -840,6 +913,7 @@ ${scopeFocusInstruction}
     stats_meta: statsMeta,
     summary: parsed.summary || '已完成诊断分析。',
     root_causes: normalizedCauses,
+    tasks: normalizedTasks,
     action_plan: Array.isArray(parsed.action_plan) ? parsed.action_plan : [],
     target_mistake_ids: finalTargets
   };
