@@ -97,7 +97,8 @@ const state = {
   detailAnalysisUnlocked: false,
   detailScratchOpen: false,
   detailAiMessages: [],
-  detailQuizPassedForCurrentView: false
+  detailQuizPassedForCurrentView: false,
+  detailQuizReviewCounted: false
 };
 
 let scratchpadCtrl = null;
@@ -2296,12 +2297,14 @@ function isSingleAnswerMatch(userRaw, expectedItem) {
   return false;
 }
 
-function advanceMistakeStreakOnPass(mistake) {
-  if (!mistake || mistake.status === 'mastered') {
-    return { masteredNow: false, streak: Number(mistake?.correct_streak || 0) };
+function advanceMistakeStreakOnPass(mistake, { incrementReview = true } = {}) {
+  if (!mistake) return { masteredNow: false, streak: 0 };
+  const nextReview = Number(mistake.review_count || 0) + (incrementReview ? 1 : 0);
+  if (mistake.status === 'mastered') {
+    if (incrementReview) store.updateMistake(mistake._id, { review_count: nextReview });
+    return { masteredNow: false, streak: Number(mistake.correct_streak || 0) };
   }
   const nextStreak = Number(mistake.correct_streak || 0) + 1;
-  const nextReview = Number(mistake.review_count || 0) + 1;
   if (nextStreak >= 2) {
     store.updateMistake(mistake._id, {
       status: 'mastered',
@@ -2315,6 +2318,45 @@ function advanceMistakeStreakOnPass(mistake) {
     review_count: nextReview
   });
   return { masteredNow: false, streak: nextStreak };
+}
+
+function renderDetailMasteryControls(m) {
+  if (!m) return;
+  const streak = Number(m.correct_streak || 0);
+  const reviews = Number(m.review_count || 0);
+  const masteryBadge = document.getElementById('detail-mastery-badge');
+  if (masteryBadge) {
+    let pillClass = 'detail-mastery-pill';
+    let pillText = '待巩固 0/2';
+    if (m.status === 'mastered') {
+      pillClass += ' is-mastered';
+      pillText = '🏆 已攻克';
+    } else if (streak >= 1) {
+      pillClass += ' is-consolidating';
+      pillText = `巩固中 ${streak}/2`;
+    }
+    masteryBadge.replaceChildren();
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = '掌握度';
+    const pillSpan = document.createElement('span');
+    pillSpan.className = pillClass;
+    pillSpan.textContent = pillText;
+    const revSpan = document.createElement('span');
+    revSpan.textContent = `(已复习 ${reviews} 次)`;
+    masteryBadge.append(labelSpan, pillSpan, revSpan);
+  }
+
+  const statusBtn = document.getElementById('btn-toggle-status');
+  if (statusBtn) {
+    statusBtn.classList.toggle('is-mastered-done', m.status === 'mastered');
+    if (m.status === 'mastered') {
+      statusBtn.textContent = '🏆 已攻克（点击移回待攻克）';
+    } else if (streak >= 1) {
+      statusBtn.textContent = `✓ 再对 1 次即可攻克 (${streak}/2)`;
+    } else {
+      statusBtn.textContent = '✓ 本次做对，熟练度 +1';
+    }
+  }
 }
 
 function renderDetailQuizBox(mistake) {
@@ -2410,49 +2452,49 @@ function renderDetailQuizBox(mistake) {
     });
 
     feedbackEl.hidden = false;
+    const shouldIncReview = !state.detailQuizReviewCounted;
+    state.detailQuizReviewCounted = true;
+
     if (allCorrect) {
       feedbackEl.className = 'detail-quiz-feedback is-success';
       state.detailAnalysisUnlocked = true;
       syncDetailSpoilerView();
+      const latest = store.getMistakeById(mistake._id);
       if (!state.detailQuizPassedForCurrentView) {
-        const savedValues = inputRefs.map((r) => r.input.value);
         state.detailQuizPassedForCurrentView = true;
-        const latest = store.getMistakeById(mistake._id);
-        const res = advanceMistakeStreakOnPass(latest);
-        renderDetailView(mistake._id);
-        renderCurrentPage();
-        const postBox = document.getElementById('detail-quiz-box');
-        if (postBox) {
-          postBox.querySelectorAll('.detail-quiz-input').forEach((inp, i) => {
-            inp.value = savedValues[i] || '';
-            inp.classList.add('is-correct');
-          });
-          postBox.querySelectorAll('.detail-quiz-status').forEach((st) => {
-            st.classList.add('is-correct');
-            st.textContent = '✓ 正确';
-          });
-        }
+        const res = advanceMistakeStreakOnPass(latest, { incrementReview: shouldIncReview });
+        const updated = store.getMistakeById(mistake._id);
+        renderDetailMasteryControls(updated);
+        syncGlobalChildSelects();
         if (res.masteredNow) {
           showProgressToast('太棒了！全部答对且连续做对 2 次，已正式攻克！');
         } else if (latest?.status !== 'mastered') {
           showProgressToast(`全部答对！熟练度 +1（巩固中 ${res.streak}/2）`);
         }
+      } else if (shouldIncReview && latest) {
+        store.updateMistake(latest._id, { review_count: Number(latest.review_count || 0) + 1 });
+        renderDetailMasteryControls(store.getMistakeById(mistake._id));
+        syncGlobalChildSelects();
       }
-      const postBox = document.getElementById('detail-quiz-box');
-      const postFeedback = postBox?.querySelector('.detail-quiz-feedback');
-      if (postFeedback) {
-        postFeedback.hidden = false;
-        postFeedback.className = 'detail-quiz-feedback is-success';
-        postFeedback.textContent = '🎉 全部答对！标准解析已为你解锁，再巩固一次就彻底掌握啦。';
-      }
+      feedbackEl.textContent = '🎉 全部答对！已记录本次练习，标准解析已为你解锁。';
     } else {
       feedbackEl.className = 'detail-quiz-feedback is-warn';
       const hintText = mistake.wrong_note ? `提醒避坑：${mistake.wrong_note}` : '请对照原题再仔细算一算或核对关键词，暂未透露答案。';
-      feedbackEl.textContent = `💡 还有小题没做对哦！${hintText}`;
+      feedbackEl.textContent = `💡 还有小题没做对哦（已记录练习 +1）！${hintText}`;
       const latest = store.getMistakeById(mistake._id);
-      if (latest && latest.status === 'pending' && (latest.correct_streak || 0) > 0) {
-        store.updateMistake(latest._id, { correct_streak: 0 });
-        renderCurrentPage();
+      if (latest) {
+        const patch = {};
+        if (shouldIncReview) {
+          patch.review_count = Number(latest.review_count || 0) + 1;
+        }
+        if (latest.status === 'pending' && (latest.correct_streak || 0) > 0) {
+          patch.correct_streak = 0;
+        }
+        if (Object.keys(patch).length > 0) {
+          store.updateMistake(latest._id, patch);
+          renderDetailMasteryControls(store.getMistakeById(mistake._id));
+          syncGlobalChildSelects();
+        }
       }
     }
   };
@@ -2475,6 +2517,9 @@ function renderDetailQuizBox(mistake) {
     input.className = 'detail-quiz-input';
     input.placeholder = '输入答案';
     input.autocomplete = 'off';
+    input.addEventListener('input', () => {
+      state.detailQuizReviewCounted = false;
+    });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2514,6 +2559,7 @@ function renderDetailQuizBox(mistake) {
   resetBtn.className = 'btn btn-ghost btn-sm';
   resetBtn.textContent = '清空重填';
   resetBtn.addEventListener('click', () => {
+    state.detailQuizReviewCounted = false;
     inputRefs.forEach((r) => {
       r.input.value = '';
       r.input.classList.remove('is-correct', 'is-wrong');
@@ -2727,6 +2773,7 @@ function openDetailDialog(mistakeId) {
   state.detailScratchOpen = false;
   state.detailAiMessages = [];
   state.detailQuizPassedForCurrentView = false;
+  state.detailQuizReviewCounted = false;
   document.getElementById('details-variant-answer').open = false;
   document.getElementById('input-ai-ask').value = '';
   const dropdown = document.getElementById('detail-more-dropdown');
