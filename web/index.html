@@ -312,9 +312,6 @@
             <div>
               <h1 id="capture-heading">拍错题</h1>
             </div>
-            <div class="page-header-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-capture-exit" hidden>退出录入</button>
-            </div>
           </header>
 
           <!-- 态 1: 选图 / 拍图 -->
@@ -383,8 +380,11 @@
             <p class="card-sub crop-hint-text" style="margin-top: 8px; text-align: center;">拖动蓝色选框或拖拽四角调整范围；也可在空白处直接拉出新选框。</p>
 
             <div class="crop-bottom-row">
-              <button type="button" class="btn btn-secondary" id="btn-crop-cancel-diagram" hidden>返回核对</button>
-              <button type="button" class="btn btn-primary" id="btn-submit-crop">识别选中区域</button>
+              <button type="button" class="btn btn-ghost btn-sm js-capture-exit">退出录入</button>
+              <div class="crop-bottom-actions">
+                <button type="button" class="btn btn-secondary" id="btn-crop-cancel-diagram" hidden>返回核对</button>
+                <button type="button" class="btn btn-primary" id="btn-submit-crop">识别选中区域</button>
+              </div>
             </div>
             <!-- 识别进行中：整卡切换为居中处理态，替代禁用按钮与状态条 -->
             <div class="recognizing-state" id="capture-recognizing-state" hidden>
@@ -404,7 +404,10 @@
                 <h2 id="review-stage-title">核对与修改识别内容</h2>
                 <p class="card-sub" id="review-stage-sub">以下所有分类、题干和解析均可直接修改，确认后再入库。</p>
               </div>
-              <button type="button" class="btn btn-secondary btn-xs" id="btn-review-back-crop">← 重新框选</button>
+              <div class="review-head-actions" role="group" aria-label="核对操作">
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-review-back-crop">← 重新框选</button>
+                <button type="button" class="btn btn-ghost btn-xs js-capture-exit">退出录入</button>
+              </div>
             </div>
 
             <!-- 顶部属性压缩条 -->

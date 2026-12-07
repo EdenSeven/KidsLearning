@@ -527,8 +527,6 @@ function setCaptureStage(stage) {
   document.getElementById('capture-stage-pick').hidden = stage !== 'pick';
   document.getElementById('capture-stage-crop').hidden = stage !== 'crop';
   document.getElementById('capture-stage-review').hidden = stage !== 'review';
-  const exitBtn = document.getElementById('btn-capture-exit');
-  if (exitBtn) exitBtn.hidden = stage === 'pick';
 
   // 识别进行中：原图已交给 AI，收起大图与框选工具，整卡切换为居中的识别处理态
   const isRecognizing = stage === 'crop' && state.isRecognizing;
@@ -2797,12 +2795,14 @@ function bindEvents() {
     }
   });
 
-  // AI 诊断页
-  document.getElementById('btn-capture-exit')?.addEventListener('click', () => {
-    setCapturedImage(null);
-    state.captureDraft = null;
-    setCaptureStage('pick');
-    switchPage('mistakes');
+  // 退出录入统一处理（框选底部与核对页头共用）
+  document.querySelectorAll('.js-capture-exit').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setCapturedImage(null);
+      state.captureDraft = null;
+      setCaptureStage('pick');
+      switchPage('mistakes');
+    });
   });
   document.getElementById('btn-run-ai-diagnosis').addEventListener('click', runAiDiagnosis);
   document.getElementById('btn-print-diagnosis').addEventListener('click', () => {

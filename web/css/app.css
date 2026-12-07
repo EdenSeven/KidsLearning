@@ -2932,8 +2932,30 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   margin-top: 4px;
+}
+
+.crop-bottom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.review-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (pointer: coarse) {
+  .review-head-actions .btn,
+  .crop-bottom-row .js-capture-exit {
+    min-height: 44px;
+  }
 }
 
 /* 裁剪页是整条录入链路的主操作：把「识别选中区域」放大成醒目的主 CTA。
