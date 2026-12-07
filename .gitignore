@@ -17,6 +17,8 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+__pycache__/
+*.py[cod]
 
 # WorkBuddy 本地项目数据（工作日志/记忆，仅本机使用）
 .workbuddy/

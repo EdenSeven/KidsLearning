@@ -1,9 +1,15 @@
-const CACHE_NAME = 'kids-mistakes-v89';
+const CACHE_NAME = 'kids-mistakes-v90';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './assets/icons/icon.svg',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-maskable-192.png',
+  './assets/icons/icon-maskable-512.png',
+  './assets/icons/apple-touch-icon.png',
   './assets/themes/theme-light.png',
   './assets/themes/theme-warm.png',
   './assets/themes/theme-mint.png',

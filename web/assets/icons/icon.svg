@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="知错智学">
+  <!-- 知错智学 PWA 图标设计源。修改后请运行 tools/gen-pwa-icons.py 重新生成 PNG。 -->
+  <rect width="128" height="128" rx="28" fill="#0F766E"/>
+  <path d="M36 32h44a12 12 0 0 1 12 12v52H36V32z" fill="#F6F5F0"/>
+  <path d="M48 52h32M48 68h24M48 84h18" fill="none" stroke="#0F766E" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="88" cy="88" r="20" fill="#D97706"/>
+  <path d="M80 88l5 5 11-11" fill="none" stroke="#FFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
