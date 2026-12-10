@@ -1,5 +1,7 @@
 .git
 docs
 server/data
+miniprogram
+*.key
 .DS_Store
 *.log

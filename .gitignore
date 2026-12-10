@@ -25,3 +25,7 @@ __pycache__/
 
 # 微信开发者工具个人本地设置（各机器不同，不入库）
 project.private.config.json
+
+# 小程序上传/部署私钥（严禁入库或上传云端）
+*.key
+private.*.key
