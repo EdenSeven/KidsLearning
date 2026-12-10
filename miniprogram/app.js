@@ -16,6 +16,11 @@ App({
     this.globalData.cloudReady = fcClient.isConfigured();
     this.globalData.fcBaseUrl = fcClient.getBaseUrl();
     this.globalData.fcRole = fcClient.getRole();
+
+    const needsAuth = !familyCode || (Boolean(this.globalData.fcBaseUrl) && !fcClient.getToken());
+    if (needsAuth && typeof wx.hideTabBar === 'function') {
+      wx.hideTabBar({ animation: false });
+    }
   },
 
   globalData: {

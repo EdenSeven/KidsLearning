@@ -1,4 +1,5 @@
 const cloudStore = require('../../utils/cloud-store');
+const fcClient = require('../../utils/fc-client');
 
 const GRADES = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三'];
 const SEMESTERS = ['上学期', '下学期'];
@@ -96,7 +97,13 @@ Page({
     this.setData({ loading: true });
     try {
       const familyCode = (await cloudStore.getFamilyCode()) || '';
-      if (!familyCode) {
+      const fcBaseUrl = fcClient.getBaseUrl();
+      const hasFcToken = Boolean(fcClient.getToken());
+      const needsAuth = !familyCode || (Boolean(fcBaseUrl) && !hasFcToken);
+      if (needsAuth) {
+        if (typeof wx.hideTabBar === 'function') {
+          wx.hideTabBar({ animation: false });
+        }
         this.setData({
           loading: false,
           familyCode: '',
@@ -104,6 +111,9 @@ Page({
           mistakes: []
         });
         return;
+      }
+      if (typeof wx.showTabBar === 'function') {
+        wx.showTabBar({ animation: false });
       }
 
       const [subjects, children, savedChildId] = await Promise.all([
@@ -217,10 +227,25 @@ Page({
     }
     this.setData({ savingFamily: true });
     try {
+      const baseUrl = fcClient.getBaseUrl();
+      if (baseUrl) {
+        const res = await fcClient.checkConnection({ baseUrl, token: code });
+        if (!res || !res.authenticated) {
+          throw new Error('家庭口令不正确，请核对后重试');
+        }
+        fcClient.setBaseUrl(baseUrl);
+        fcClient.setToken(code);
+        fcClient.setRole(res.role || 'user');
+      }
       await cloudStore.setFamilyCode(code);
       const app = getApp();
       if (app && app.globalData) {
         app.globalData.familyCode = code;
+        app.globalData.cloudReady = fcClient.isConfigured();
+        app.globalData.fcRole = fcClient.getRole();
+      }
+      if (typeof wx.showTabBar === 'function') {
+        wx.showTabBar({ animation: true });
       }
       wx.showToast({ title: '已加入家庭空间', icon: 'success' });
       await this.bootstrap();
