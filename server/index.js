@@ -489,7 +489,7 @@ const server = http.createServer(async (req, res) => {
 
   let safeRel = decodeURIComponent(reqPath).replace(/^\/+/, '');
   if (!safeRel) safeRel = 'index.html';
-  const filePath = path.resolve(WEB_DIR, safeRel);
+  let filePath = path.resolve(WEB_DIR, safeRel);
   if (filePath !== WEB_DIR && !filePath.startsWith(WEB_DIR + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
@@ -497,6 +497,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   fs.readFile(filePath, (err, data) => {
+    if (err && safeRel === 'favicon.ico') {
+      const fallbackIcon = path.resolve(WEB_DIR, 'assets/icons/icon-192.png');
+      fs.readFile(fallbackIcon, (fbErr, fbData) => {
+        if (fbErr) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=300'
+        });
+        res.end(req.method === 'HEAD' ? undefined : fbData);
+      });
+      return;
+    }
     if (err) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
