@@ -1,17 +1,12 @@
 const cloudStore = require('../../utils/cloud-store');
 const fcClient = require('../../utils/fc-client');
+const richText = require('../../utils/rich-text');
 
 const GRADES = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三'];
 const SEMESTERS = ['上学期', '下学期'];
 
 function stripMarkdown(md) {
-  return String(md || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '[图片]')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_`~]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return richText.toPlainText(md);
 }
 
 function getId(item) {

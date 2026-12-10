@@ -1,6 +1,7 @@
 const cloudStore = require('../../utils/cloud-store');
 const aiClient = require('../../utils/ai-client');
 const canvasPrint = require('../../utils/canvas-print');
+const richText = require('../../utils/rich-text');
 
 function getId(item) {
   return (item && (item._id || item.id)) || '';
@@ -71,7 +72,11 @@ Page({
         loading: false,
         mistake: {
           ...mistake,
-          review_count: Number(mistake.review_count || 0)
+          review_count: Number(mistake.review_count || 0),
+          questionHtml: richText.toRichHtml(mistake.question_md || '暂无原题内容'),
+          analysisHtml: richText.toRichHtml(mistake.analysis_md || '暂无解析'),
+          variantQuestionHtml: richText.toRichHtml(mistake.variant_question_md || ''),
+          variantAnswerHtml: richText.toRichHtml(mistake.variant_answer_md || '')
         },
         subjectName
       });
@@ -222,7 +227,9 @@ Page({
       this.setData({
         showVariantAnswer: false,
         'mistake.variant_question_md': nextQ,
-        'mistake.variant_answer_md': nextA
+        'mistake.variant_answer_md': nextA,
+        'mistake.variantQuestionHtml': richText.toRichHtml(nextQ),
+        'mistake.variantAnswerHtml': richText.toRichHtml(nextA)
       });
       wx.showToast({ title: `已生成${labelMap[mode] || '新变式题'}`, icon: 'success' });
     } catch (err) {
@@ -273,7 +280,7 @@ Page({
           : (reply && (reply.reply || reply.content || reply.text)) || 'AI 老师暂时没有回答，请重试。';
 
       this.setData({
-        tutorMessages: messages.concat([{ role: 'ai', text: replyText }])
+        tutorMessages: messages.concat([{ role: 'ai', text: replyText, html: richText.toRichHtml(replyText) }])
       });
     } catch (err) {
       console.error('[detail] askMistakeTutor error:', err);

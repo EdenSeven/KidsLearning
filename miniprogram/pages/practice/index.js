@@ -1,5 +1,6 @@
 const cloudStore = require('../../utils/cloud-store');
 const canvasPrint = require('../../utils/canvas-print');
+const richText = require('../../utils/rich-text');
 
 function getId(item) {
   return (item && (item._id || item.id)) || '';
@@ -105,6 +106,8 @@ Page({
           ...m,
           _key: getId(m),
           subjectName: (subj && subj.name) || m.subject_name || '未分类',
+          variantQuestionHtml: richText.toRichHtml(m.variant_question_md || ''),
+          variantAnswerHtml: richText.toRichHtml(m.variant_answer_md || ''),
           showAnswer: false
         };
       });

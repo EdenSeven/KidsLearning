@@ -61,7 +61,7 @@
     <view wx:if="{{activeTab === 'origin'}}">
       <view class="card content-card">
         <view class="block-title">原题内容</view>
-        <text class="block-text" user-select="true">{{mistake.question_md || '暂无原题内容'}}</text>
+        <rich-text class="block-text" nodes="{{mistake.questionHtml || '暂无原题内容'}}" user-select="true"></rich-text>
       </view>
 
       <view class="card content-card warn-card" wx:if="{{mistake.wrong_note}}">
@@ -71,7 +71,7 @@
 
       <view class="card content-card">
         <view class="block-title">错因点拨与正确解析</view>
-        <text class="block-text" user-select="true">{{mistake.analysis_md || '暂无解析'}}</text>
+        <rich-text class="block-text" nodes="{{mistake.analysisHtml || '暂无解析'}}" user-select="true"></rich-text>
       </view>
 
       <!-- 58mm 蓝牙热敏打印导出 -->
@@ -97,7 +97,7 @@
         <view class="block-header">
           <view class="block-title">同类巩固变式题</view>
         </view>
-        <text class="block-text" user-select="true" wx:if="{{mistake.variant_question_md}}">{{mistake.variant_question_md}}</text>
+        <rich-text class="block-text" nodes="{{mistake.variantQuestionHtml}}" user-select="true" wx:if="{{mistake.variant_question_md}}"></rich-text>
         <view class="empty-inline" wx:else>还没有生成变式题，点击下方按钮让 AI 出一道同知识点新题吧！</view>
 
         <!-- 三个梯度出题按钮 -->
@@ -129,7 +129,7 @@
           <text class="answer-toggle-act">{{showVariantAnswer ? '收起 ▲' : '展开查看 ▼'}}</text>
         </view>
         <view class="answer-body" wx:if="{{showVariantAnswer}}">
-          <text class="block-text" user-select="true">{{mistake.variant_answer_md}}</text>
+          <rich-text class="block-text" nodes="{{mistake.variantAnswerHtml}}" user-select="true"></rich-text>
         </view>
       </view>
     </view>
@@ -156,7 +156,8 @@
             wx:key="index"
           >
             <view class="chat-role">{{item.role === 'user' ? '我的提问' : 'AI 老师'}}</view>
-            <text class="chat-text" user-select="true">{{item.text}}</text>
+            <rich-text class="chat-text" wx:if="{{item.role !== 'user' && item.html}}" nodes="{{item.html}}" user-select="true"></rich-text>
+            <text class="chat-text" wx:else user-select="true">{{item.text}}</text>
           </view>
         </view>
         <view class="empty-inline" wx:else>点击上方快捷问题，或输入孩子听不懂的地方，AI 老师会用浅显易懂的方式分步讲解。</view>

@@ -54,7 +54,7 @@
       </view>
 
       <view class="variant-body" data-id="{{item._key}}" bindtap="onOpenDetail">
-        <text class="variant-text">{{item.variant_question_md}}</text>
+        <rich-text class="variant-text" nodes="{{item.variantQuestionHtml}}"></rich-text>
       </view>
 
       <view class="card-foot">
@@ -68,7 +68,7 @@
       </view>
 
       <view class="answer-box" wx:if="{{item.showAnswer && item.variant_answer_md}}">
-        <text class="answer-text" user-select="true">{{item.variant_answer_md}}</text>
+        <rich-text class="answer-text" nodes="{{item.variantAnswerHtml}}" user-select="true"></rich-text>
       </view>
     </view>
   </view>
