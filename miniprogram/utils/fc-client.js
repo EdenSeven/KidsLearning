@@ -220,7 +220,7 @@ async function checkConnection(params) {
   const p = params || {};
   const baseUrl = normalizeBaseUrl(p.baseUrl || getBaseUrl());
   const token = String(p.token !== undefined ? p.token : getToken()).trim();
-  if (!baseUrl) throw new Error('请填写云端服务地址（如 https://cuoti.yourdomain.com）');
+  if (!baseUrl) throw new Error('请填写云端服务地址（如 https://zhicuozhixue.top）');
   if (!token) throw new Error('请填写家庭口令');
 
   const health = await doRequest(baseUrl, '/api/health', { method: 'GET', token, timeout: 10000 });

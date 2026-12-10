@@ -83,14 +83,18 @@
 ## 三、绑定自定义域名与 HTTPS（手机端必看）
 
 阿里云函数计算自带的临时测试域名（`*.fcapp.run`）在浏览器直接访问网页时会被强制触发下载：
-1. 在 **函数计算 FC 控制台 → 域名管理 → 添加自定义域名**，填入已备案的二级域名（如 `cuoti.yourdomain.com`）。
+1. 在 **函数计算 FC 控制台 → 域名管理 → 添加自定义域名**，填入已备案的二级域名（如 `zhicuozhixue.top`）。
 2. 在域名 DNS 解析添加对应的 CNAME 记录指向 FC 提供的公网地址。
 3. 开启 **HTTPS** 并申请/绑定阿里云免费 SSL 证书，路由规则将 `/*` 指向函数 `kids-learning-web`。
-4. 完成后手机浏览器打开 `https://cuoti.yourdomain.com`，即可解锁使用并「添加到主屏幕（PWA）」。
+4. 完成后手机浏览器打开 `https://zhicuozhixue.top`，即可解锁使用并「添加到主屏幕（PWA）」。
 
 ---
 
 ## 四、GitHub Pages 静态前端的 CORS 限制与接入（重要）
+
+> ✅ **2026-12-10 更新**：生产已启用 `https://zhicuozhixue.top`，FC 同时托管 `web/` 静态资源与 `/api/*`。
+> 直接打开该域名时 Web 端 `_apiBase()` 走相对路径 `'.'`（同源），**不存在下面的 CORS 问题，也无需 `?fc=` 参数**。
+> 本节仅适用于仍从 GitHub Pages 项目页访问的备用场景。
 
 若前端部署在 **GitHub Pages**（`https://<user>.github.io/<repo>/web/`）等纯静态托管，**浏览器直连第三方大模型 API 一定会失败**：
 
@@ -103,8 +107,8 @@ has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header ...
 
 ### 正确做法：走服务端 AI 代理
 1. 按本文第一~三节部署 `server/index.js`（FC / ECS / 本机均可），确保 `/api/ai-proxy` 与 `/api/ai/chat` 可访问。服务端已配置 CORS 头（`Access-Control-Allow-Origin` 回显来源 + `Allow-Credentials`），专门用于兼容跨源静态前端。
-2. 在前端 **「系统设置 → 数据备份与云端同步」** 填写该服务地址（如 `https://cuoti.yourdomain.com`），并用家庭口令解锁。
-   - 也可通过 URL 参数一次性注入：`https://<user>.github.io/<repo>/web/?fc=https://cuoti.yourdomain.com`
+2. 在前端 **「系统设置 → 数据备份与云端同步」** 填写该服务地址（如 `https://zhicuozhixue.top`），并用家庭口令解锁。
+   - 也可通过 URL 参数一次性注入：`https://<user>.github.io/<repo>/web/?fc=https://zhicuozhixue.top`
 3. 「直连大模型 API 模式」检测到已配置服务地址后会**自动经 `/api/ai-proxy` 转发**，不再发起注定失败的跨域直连；代理接口需要家庭口令，未解锁会给出明确提示。
 4. 更推荐 **「云端托管代理模式」**：把 `AI_API_KEY` 配在服务端环境变量（见第二节表格），浏览器完全不接触 Key，走 `/api/ai/chat`。
 

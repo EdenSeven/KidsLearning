@@ -38,6 +38,23 @@
 | 双口令 | `USER_TOKEN` / `ADMIN_TOKEN` 已设置 | `/api/auth/me` 带 `X-Family-Token` 返回 `authenticated:true` |
 | 函数超时 | **≥ 120 秒** | `server/s.yaml` 已改为 `timeout: 120`，需重新部署 |
 
+### 当前部署实测（2026-12-10）
+
+**生产地址：`https://zhicuozhixue.top`**（Boss 提供，已 ICP 备案，HTTPS 证书有效）。从公网实测：
+
+| 探测 | 结果 |
+| :--- | :--- |
+| `GET /api/health` | `200` · `{"ok":true,"storage":"oss","authRequired":true,"aiConfigured":false}` |
+| `GET /api/auth/me`（无口令） | `200` · `{"authenticated":false,"role":null,...}` |
+| `GET /api/state`（错误口令） | `401` · `{"error":"请先输入家庭口令解锁"}` |
+| `GET /`（根路径） | `200` · `text/html`，约 66 KB，标题「知错智学 · AI 学情诊断与错题闭环」 |
+| HTTPS / 响应 | 证书校验通过，无重定向，约 0.25s |
+
+**由此确认两件事**：
+
+1. **该域名同时托管 Web 版与 API**。Web 端 `_apiBase()` 默认返回相对路径 `'.'`，在 `https://zhicuozhixue.top/` 打开会**自动同源连后端**，不用填 `?fc=` 参数；PWA「添加到主屏幕」也直接用这个域名，比 GitHub Pages 项目页路径更干净（详见 `docs/ANDROID_PWA.md`）。
+2. **`aiConfigured:false` = 服务端尚未配置 `AI_API_KEY`**。此时家人设备即使打开「服务端托管大模型 Key」开关也拿不到 AI 能力，需二选一：① 在 FC 环境变量补 `AI_API_KEY`（可加 `AI_MODEL` / `AI_VISION_MODEL` / `AI_TEXT_MODEL`），推荐；② 各设备在小程序「家庭与设置」里自行配置大模型 Key，走 `/api/ai-proxy` 透传。见第八节。
+
 > ⚠️ **域名备案 ≠ 小程序备案**：这是两个独立的备案，网站/域名 ICP 备案不能替代小程序备案。
 > - **体验版（家庭自用，推荐）**：不需要小程序备案，不需要微信审核，今天就能用，最多 15 位体验成员。
 > - **正式版（对外发布）**：必须另外在小程序后台完成**小程序备案**（免费，平台初审 1–2 工作日 + 管局 1–20 工作日）+ 提交微信审核 + 配置用户隐私保护指引。
@@ -52,7 +69,7 @@
 ## 三、微信公众平台配置（必须，且只做一次）
 
 1. 登录 [微信公众平台](https://mp.weixin.qq.com/) → **开发管理 → 开发设置 → 服务器域名**。
-2. 在 **request 合法域名** 添加你的 FC 自定义域名，例如 `https://cuoti.yourdomain.com`。
+2. 在 **request 合法域名** 添加 `https://zhicuozhixue.top`（本项目生产地址，一次填对，每月可改次数有限）。
    - 域名已完成 ICP 备案（Boss 2026-12-10 确认）；**新备案域名需等 24 小时后**才能配置。
    - 每月可修改次数有限，一次填对。
 3. 约束（微信官方硬性要求）：
@@ -69,13 +86,15 @@
 
 ## 四、小程序端配置（发布时只改一处）
 
-### 步骤 0：填入你的域名（唯一必改项）
+### 步骤 0：域名（✅ 已配置，通常无需再改）
 
-编辑 **`miniprogram/config.js`**，把 `DEFAULT_FC_BASE_URL` 改成你已备案并加入合法域名的 FC 地址：
+**`miniprogram/config.js` 已填入生产地址**，家人打开小程序会自动带出，无需逐台手填：
 
 ```js
-const DEFAULT_FC_BASE_URL = 'https://cuoti.yourdomain.com';
+const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 ```
+
+仅当更换域名或部署到另一套 FC 时才需要改这一行（改完记得同步更新 `utils/fc-client.js` 的错误提示与设置页 placeholder 里的示例地址）。
 
 - 完整 `https://` 前缀，**不要尾斜杠、不要路径**。
 - ❌ 不要填 `*.fcapp.run` / `*.fc.aliyuncs.com`（无法备案）。
@@ -164,7 +183,7 @@ const DEFAULT_FC_BASE_URL = 'https://cuoti.yourdomain.com';
 | `无法连接云端服务：request:fail ...` | 域名没加进 request 合法域名 / 未备案 / 证书失效；或填了 `*.fcapp.run` |
 | 连接测试提示「口令不正确」 | `X-Family-Token` 与服务端 `USER_TOKEN` / `ADMIN_TOKEN` 不一致；注意别带空格 |
 | `/api/health` 返回 `storage: "local"` | 没配 OSS；FC 实例重启后数据会丢，按 `server/DEPLOY_ALIYUN.md` 补 OSS 环境变量 |
-| 普通成员 AI 识题报「请先配置 API Key」 | 服务端清空了 Key；打开「服务端托管大模型 Key」开关 |
+| 普通成员 AI 识题报「请先配置 API Key」 | 服务端清空了 Key；打开「服务端托管大模型 Key」开关。⚠️ 若 `/api/health` 返回 `aiConfigured:false`，说明 FC 的 `AI_API_KEY` 没配，开关也无效，先补环境变量或改用本机透传 |
 | 改了孩子档案又被还原 | 用的是普通成员口令；换 `ADMIN_TOKEN` |
 | AI 请求 200 但内容为空 | 推理模型输出预算被思考链吃光；两端已自动抬到 6000 并在截断时重试到 12000，仍失败请换非思考模型（见 `server/DEPLOY_ALIYUN.md` 第五节） |
 | 多设备同时录入互相覆盖 | 正常走 409 合并；若持续冲突，点「立即拉取云端」手动同步 |
@@ -206,6 +225,9 @@ const DEFAULT_FC_BASE_URL = 'https://cuoti.yourdomain.com';
 | 6 | 设置页「测试连接」 | 返回角色 / OSS 状态 / 服务端 AI 配置 |
 | 7 | 「保存并同步」 | 状态变「已连接」，与 Web 端数据一致 |
 | 8 | 服务端托管大模型 Key | 家人设备打开该开关，普通成员才能用 AI 识题 |
+
+> **2026-12-10 实测状态**：第 1、3 项已通过（域名已填入 `config.js`；`/api/health` 返回 `ok:true`、`storage:oss`，401 拦截生效，HTTPS 证书有效）；
+> 第 8 项**当前未通过** —— `aiConfigured:false`，需在 FC 环境变量补 `AI_API_KEY`；第 2、4、5、6、7 项需在微信后台 / 开发者工具侧确认。
 
 > 校验脚本口径：13 个 JS 语法、10 个 JSON、20 处 require、7 页面四件套、
 > 85 个 WXML 事件绑定、fc-client 状态机（默认值/保存/断开/重连）、服务端 5 个路由 —— 28/28 PASS。

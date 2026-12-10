@@ -42,7 +42,7 @@
    - 预设双口令：`USER_TOKEN`（普通口令，如 `KidStudy#2026`）与 `ADMIN_TOKEN`（管理员口令，如 `ParentAdmin#2026!`）；
    - （可选）准备阿里云百炼或 DeepSeek 的 `AI_API_KEY`。
 4. **已备案域名 + 免费 HTTPS 证书（手机使用强烈建议）**：
-   - 阿里云 FC 临时测试域名在浏览器打开 HTML 可能受限；绑定已备案二级域名（如 `cuoti.yourdomain.com`）与免费 SSL 证书到 FC 自定义域名后，手机即可正常访问与添加到主屏幕（PWA）。
+   - 阿里云 FC 临时测试域名在浏览器打开 HTML 可能受限；绑定已备案二级域名（如 `zhicuozhixue.top`）与免费 SSL 证书到 FC 自定义域名后，手机即可正常访问与添加到主屏幕（PWA）。
 
 ---
 

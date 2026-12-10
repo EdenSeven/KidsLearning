@@ -13,7 +13,7 @@
       <text class="form-label">服务地址（FC 自定义域名）</text>
       <input
         class="text-input"
-        placeholder="https://cuoti.yourdomain.com"
+        placeholder="https://zhicuozhixue.top"
         value="{{fcBaseUrl}}"
         bindinput="onFcUrlInput"
       />
