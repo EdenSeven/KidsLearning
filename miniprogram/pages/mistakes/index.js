@@ -230,7 +230,7 @@ Page({
       const baseUrl = fcClient.getBaseUrl();
       if (baseUrl) {
         const res = await fcClient.checkConnection({ baseUrl, token: code });
-        if (!res || !res.authenticated) {
+        if (!res || !res.ok) {
           throw new Error('家庭口令不正确，请核对后重试');
         }
         fcClient.setBaseUrl(baseUrl);
