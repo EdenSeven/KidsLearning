@@ -1,7 +1,6 @@
 {
   "description": "知错智学 - 家庭智能错题本与AI学情诊断微信小程序",
   "miniprogramRoot": "miniprogram/",
-  "cloudfunctionRoot": "cloudfunctions/",
   "compileType": "miniprogram",
   "libVersion": "3.5.0",
   "appid": "wx03c0cac3664762e7",
@@ -43,6 +42,14 @@
       },
       {
         "value": "docs",
+        "type": "folder"
+      },
+      {
+        "value": "cloudfunctions",
+        "type": "folder"
+      },
+      {
+        "value": "tools",
         "type": "folder"
       },
       {

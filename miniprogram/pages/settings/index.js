@@ -335,8 +335,7 @@ Page({
       confirmColor: '#FF3B30',
       success: (res) => {
         if (!res.confirm) return;
-        fcClient.setBaseUrl('');
-        fcClient.clearConfig();
+        fcClient.disconnect();
         fcClient.setServerAi(false);
         try {
           const app = getApp();

@@ -4,9 +4,13 @@
 //   AI 转发  -> POST /api/ai-proxy（透传）或 /api/ai/chat（服务端托管 Key）
 //   鉴权     -> X-Family-Token 请求头（双口令：USER_TOKEN / ADMIN_TOKEN）
 // 配置持久化在小程序本地存储，未配置服务地址时全部调用自动降级为纯本地模式。
+// 默认服务地址集中在 config.js（发布时只改那一处），家人无需逐台手填。
+
+const appConfig = require('../config.js');
 
 const KEY = {
   baseUrl: 'fc_base_url',
+  disabled: 'fc_disabled',
   token: 'fc_token',
   role: 'fc_role',
   rev: 'fc_rev',
@@ -39,12 +43,35 @@ function normalizeBaseUrl(raw) {
   return s;
 }
 
+/**
+ * 读取服务地址，优先级：
+ *   1) 用户主动「断开」→ 返回空（不再回落到内置默认地址）
+ *   2) 本机保存过的地址
+ *   3) config.js 内置的默认地址（发布时统一改一处，家人免填）
+ */
 function getBaseUrl() {
-  return normalizeBaseUrl(readStorage(KEY.baseUrl, ''));
+  const disabled = readStorage(KEY.disabled, false);
+  if (disabled === true || disabled === 'true') return '';
+  const saved = normalizeBaseUrl(readStorage(KEY.baseUrl, ''));
+  if (saved) return saved;
+  return normalizeBaseUrl(appConfig.DEFAULT_FC_BASE_URL || '');
 }
 
 function setBaseUrl(value) {
-  writeStorage(KEY.baseUrl, normalizeBaseUrl(value));
+  const clean = normalizeBaseUrl(value);
+  writeStorage(KEY.baseUrl, clean);
+  // 显式保存过地址后，清除「断开」标记
+  writeStorage(KEY.disabled, false);
+}
+
+/** 用户主动断开：标记后即使存在内置默认地址，也保持纯本地模式 */
+function disconnect() {
+  writeStorage(KEY.baseUrl, '');
+  writeStorage(KEY.disabled, true);
+  setToken('');
+  setRole('');
+  setRev(0);
+  setUpdatedAt(0);
 }
 
 function getToken() {
@@ -320,6 +347,7 @@ module.exports = {
   isConfigured,
   isSecure,
   clearConfig,
+  disconnect,
   getServerAi,
   setServerAi,
   request,
