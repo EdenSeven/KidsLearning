@@ -19,23 +19,31 @@
     "color": "#8E8E93",
     "selectedColor": "#007AFF",
     "backgroundColor": "#FFFFFF",
-    "borderStyle": "white",
+    "borderStyle": "black",
     "list": [
       {
         "pagePath": "pages/mistakes/index",
-        "text": "错题本"
+        "text": "错题本",
+        "iconPath": "assets/tabbar/mistakes.png",
+        "selectedIconPath": "assets/tabbar/mistakes-active.png"
       },
       {
         "pagePath": "pages/capture/index",
-        "text": "拍错题"
+        "text": "拍错题",
+        "iconPath": "assets/tabbar/capture.png",
+        "selectedIconPath": "assets/tabbar/capture-active.png"
       },
       {
         "pagePath": "pages/diagnosis/index",
-        "text": "AI 诊断"
+        "text": "AI 诊断",
+        "iconPath": "assets/tabbar/diagnosis.png",
+        "selectedIconPath": "assets/tabbar/diagnosis-active.png"
       },
       {
         "pagePath": "pages/reports/index",
-        "text": "学情报表"
+        "text": "学情报表",
+        "iconPath": "assets/tabbar/reports.png",
+        "selectedIconPath": "assets/tabbar/reports-active.png"
       }
     ]
   },
