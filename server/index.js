@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isOssConfigured, readCloudDb, writeCloudDb } from './oss-client.js';
+import { sendMailWithAttachment } from './smtp-client.js';
+
+const DEFAULT_EPSON_EMAIL = 'anm2075g8yec88@print.rpt.epson.com.cn';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, '../web');
@@ -306,11 +309,18 @@ const server = http.createServer(async (req, res) => {
         return replyJson(200, { rev: 0, updated_at: null, data: null });
       }
       let outData = cloud.data || null;
-      if (session.role === 'user' && outData && outData.ai_config) {
-        outData = structuredClone(outData);
-        outData.ai_config.apiKey = '';
-        if (Array.isArray(outData.ai_config.profiles)) {
-          outData.ai_config.profiles = outData.ai_config.profiles.map((p) => ({ ...p, apiKey: '' }));
+      if (session.role === 'user' && outData) {
+        if (outData.ai_config || outData.print_config) {
+          outData = structuredClone(outData);
+          if (outData.ai_config) {
+            outData.ai_config.apiKey = '';
+            if (Array.isArray(outData.ai_config.profiles)) {
+              outData.ai_config.profiles = outData.ai_config.profiles.map((p) => ({ ...p, apiKey: '' }));
+            }
+          }
+          if (outData.print_config) {
+            outData.print_config.smtpPass = '';
+          }
         }
       }
       return replyJson(200, {
@@ -360,7 +370,7 @@ const server = http.createServer(async (req, res) => {
         // 孩子档案、学科与章节词库、大模型配置一律以云端为准覆盖，避免误改或越权；
         // 错题、学习状态、诊断报告等业务数据全部放行。
         if (current?.data) {
-          for (const key of ['children', 'subjects', 'chapters', 'ai_config']) {
+          for (const key of ['children', 'subjects', 'chapters', 'ai_config', 'print_config']) {
             if (current.data[key] !== undefined) body.data[key] = current.data[key];
             else delete body.data[key];
           }
@@ -480,6 +490,61 @@ const server = http.createServer(async (req, res) => {
       return replyJson(502, { error: err.message || '代理请求失败' });
     }
     return;
+  }
+
+  // Epson Email Print 邮件云打印（支持 Web 与小程序直接发送 A4 图/HTML 附件到打印机）
+  if (req.method === 'POST' && reqPath === '/api/print/epson') {
+    const session = resolveRequestRole(req);
+    if (!session.authenticated) {
+      return replyJson(401, { error: '请先输入家庭口令解锁' });
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return replyJson(400, { error: err.message });
+    }
+
+    try {
+      const cloud = await readCloudDb();
+      const cloudPrint = cloud?.data?.print_config || {};
+      const smtpHost = String(cloudPrint.smtpHost || process.env.SMTP_HOST || '').trim();
+      const smtpPort = Number(cloudPrint.smtpPort || process.env.SMTP_PORT || 465);
+      const smtpUser = String(cloudPrint.smtpUser || process.env.SMTP_USER || '').trim();
+      const smtpPass = String(cloudPrint.smtpPass || process.env.SMTP_PASS || '').trim();
+      const printerEmail = String(
+        body.printerEmail || cloudPrint.printerEmail || process.env.EPSON_PRINTER_EMAIL || DEFAULT_EPSON_EMAIL
+      ).trim();
+
+      if (!smtpHost || !smtpUser || !smtpPass) {
+        return replyJson(400, {
+          error: '尚未配置发件邮箱 SMTP（请在「设置 → Epson 云打印」中填写发件邮箱与授权码）'
+        });
+      }
+      if (!printerEmail || !printerEmail.includes('@')) {
+        return replyJson(400, { error: '无效的 Epson 打印机邮箱地址' });
+      }
+      if (!body.attachmentBase64) {
+        return replyJson(400, { error: '缺少打印附件内容' });
+      }
+
+      await sendMailWithAttachment({
+        host: smtpHost,
+        port: smtpPort,
+        user: smtpUser,
+        pass: smtpPass,
+        to: printerEmail,
+        subject: body.title || '知错智学云打印任务',
+        textBody: body.textBody || '知错智学自动发送的 A4 错题卷/诊断报告，请查收。',
+        filename: body.filename || 'zhicuozhixue-print.png',
+        mimeType: body.mimeType || 'image/png',
+        attachmentBase64: body.attachmentBase64
+      });
+
+      return replyJson(200, { ok: true, to: printerEmail });
+    } catch (err) {
+      return replyJson(502, { error: `发送 Epson 打印失败：${err.message}` });
+    }
   }
 
   // 静态文件托管（web/）

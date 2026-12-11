@@ -1,6 +1,7 @@
 const store = require('../../utils/cloud-store.js');
 const aiClient = require('../../utils/ai-client.js');
 const canvasPrint = require('../../utils/canvas-print.js');
+const fcClient = require('../../utils/fc-client.js');
 
 function formatDateTime(ts) {
   if (!ts) return '';
@@ -315,14 +316,28 @@ Page({
           this.setData({ exporting: false });
 
           wx.showActionSheet({
-            itemList: ['预览 A4 诊断报告（长按转发/打印）', '保存到手机相册（Epson 云打印）'],
-            success: (actionRes) => {
+            itemList: ['🖨️ 一键发 Epson 打印机', '预览 A4 诊断报告（长按转发）', '保存到手机相册'],
+            success: async (actionRes) => {
               if (actionRes.tapIndex === 0) {
+                wx.showLoading({ title: '正在发送到打印机...', mask: true });
+                try {
+                  const sent = await fcClient.sendEpsonImageFile({
+                    filePath: tempFilePath,
+                    title: `${(currentChild && currentChild.name) || ''}·AI学情诊断报告`,
+                    filename: 'zhicuozhixue-diagnosis.png'
+                  });
+                  wx.hideLoading();
+                  wx.showToast({ title: `已发送到 ${sent.to || 'Epson 打印机'}`, icon: 'success', duration: 2400 });
+                } catch (e) {
+                  wx.hideLoading();
+                  wx.showModal({ title: '发送失败', content: e.message || '请先在网页端设置页配置发件邮箱 SMTP', showCancel: false });
+                }
+              } else if (actionRes.tapIndex === 1) {
                 wx.previewImage({
                   current: tempFilePath,
                   urls: [tempFilePath]
                 });
-              } else if (actionRes.tapIndex === 1) {
+              } else if (actionRes.tapIndex === 2) {
                 this._saveImageToAlbum(tempFilePath);
               }
             }

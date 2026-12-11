@@ -440,11 +440,25 @@ Page({
       const tempFilePath = typeof result === 'string' ? result : (result && result.tempFilePath);
       if (!tempFilePath) throw new Error('生成 A4 试卷图片失败');
       wx.showActionSheet({
-        itemList: ['预览 A4 试卷（长按转发/打印）', '保存到手机相册'],
-        success: (res) => {
+        itemList: ['🖨️ 一键发 Epson 打印机', '预览 A4 试卷（长按转发/打印）', '保存到手机相册'],
+        success: async (res) => {
           if (res.tapIndex === 0) {
-            wx.previewImage({ urls: [tempFilePath], current: tempFilePath });
+            wx.showLoading({ title: '正在发送到打印机...', mask: true });
+            try {
+              const sent = await fcClient.sendEpsonImageFile({
+                filePath: tempFilePath,
+                title,
+                filename: `${title}.png`
+              });
+              wx.hideLoading();
+              wx.showToast({ title: `已发送到 ${sent.to || 'Epson 打印机'}`, icon: 'success', duration: 2400 });
+            } catch (e) {
+              wx.hideLoading();
+              wx.showModal({ title: '发送失败', content: e.message || '请先在网页端设置页配置发件邮箱 SMTP', showCancel: false });
+            }
           } else if (res.tapIndex === 1) {
+            wx.previewImage({ urls: [tempFilePath], current: tempFilePath });
+          } else if (res.tapIndex === 2) {
             wx.saveImageToPhotosAlbum({
               filePath: tempFilePath,
               success: () => wx.showToast({ title: '已保存到相册', icon: 'success' }),

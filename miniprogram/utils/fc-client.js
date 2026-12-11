@@ -333,6 +333,35 @@ async function aiChat(params) {
   return data;
 }
 
+/**
+ * 一键发送本地生成的 A4 图片到 Epson Email Print 云打印机
+ */
+async function sendEpsonImageFile({ filePath, title, filename = 'zhicuozhixue-a4.png', printerEmail }) {
+  if (!isConfigured()) {
+    throw new Error('请先在「家庭与设置」连接云端服务');
+  }
+  const base64 = await new Promise((resolve, reject) => {
+    wx.getFileSystemManager().readFile({
+      filePath,
+      encoding: 'base64',
+      success: (res) => resolve(res.data),
+      fail: reject
+    });
+  });
+  const res = await request('/api/print/epson', {
+    method: 'POST',
+    timeout: 30000,
+    data: {
+      title: title || '知错智学 A4 云打印',
+      attachmentBase64: base64,
+      filename,
+      mimeType: 'image/png',
+      printerEmail
+    }
+  });
+  return res.data || { ok: true };
+}
+
 module.exports = {
   getBaseUrl,
   setBaseUrl,
@@ -355,5 +384,6 @@ module.exports = {
   getState,
   putState,
   aiProxy,
-  aiChat
+  aiChat,
+  sendEpsonImageFile
 };

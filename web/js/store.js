@@ -207,6 +207,50 @@ class MistakeStore {
     return { ...this.syncConfig };
   }
 
+  getPrintConfig() {
+    const base = {
+      printerEmail: 'anm2075g8yec88@print.rpt.epson.com.cn',
+      smtpHost: 'smtp.qq.com',
+      smtpPort: 465,
+      smtpUser: '',
+      smtpPass: ''
+    };
+    return { ...base, ...(this.db?.print_config || {}) };
+  }
+
+  savePrintConfig(patch) {
+    const next = { ...this.getPrintConfig(), ...(patch || {}) };
+    this.db.print_config = next;
+    this._save();
+    return next;
+  }
+
+  async sendEpsonPrint({ title, attachmentBase64, filename, mimeType, printerEmail, textBody } = {}) {
+    const base = this.syncConfig.fcUrl ? this.syncConfig.fcUrl.replace(/\/+$/, '') : '';
+    const headers = { 'Content-Type': 'application/json' };
+    if (this.syncConfig.token) {
+      headers['X-Family-Token'] = this.syncConfig.token;
+    }
+    const res = await fetch(`${base}/api/print/epson`, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify({
+        title,
+        attachmentBase64,
+        filename,
+        mimeType,
+        printerEmail: printerEmail || this.getPrintConfig().printerEmail,
+        textBody
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `发送失败 (HTTP ${res.status})`);
+    }
+    return data;
+  }
+
   saveSyncConfig(patch) {
     this.syncConfig = {
       ...this.syncConfig,

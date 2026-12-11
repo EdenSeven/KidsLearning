@@ -43,7 +43,7 @@
   <link rel="shortcut icon" href="./assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=92">
+  <link rel="stylesheet" href="./css/app.css?v=93">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -723,6 +723,41 @@
             </label>
             <button type="button" class="btn btn-danger-outline btn-sm" id="btn-reset-demo">重置演示数据</button>
           </div>
+
+          <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--border);">
+
+          <div class="card-head" style="margin-bottom: 12px;">
+            <div>
+              <h2>Epson 云打印（Email Print）</h2>
+              <p class="card-sub">配置发件邮箱 SMTP 后，网页端与小程序组卷可一键直发到家里的 Epson 打印机出纸。</p>
+            </div>
+          </div>
+          <div class="sync-config-grid">
+            <label class="form-field">
+              <span>Epson 打印机邮箱</span>
+              <input type="email" id="input-epson-email" class="text-input" placeholder="anm2075g8yec88@print.rpt.epson.com.cn">
+            </label>
+            <label class="form-field">
+              <span>SMTP 服务器（如 smtp.qq.com / smtp.163.com）</span>
+              <input type="text" id="input-smtp-host" class="text-input" placeholder="smtp.qq.com">
+            </label>
+            <label class="form-field">
+              <span>SMTP 端口（SSL 通常为 465）</span>
+              <input type="number" id="input-smtp-port" class="text-input" placeholder="465">
+            </label>
+            <label class="form-field">
+              <span>发件邮箱账号</span>
+              <input type="email" id="input-smtp-user" class="text-input" placeholder="如 123456@qq.com">
+            </label>
+            <label class="form-field" style="grid-column: 1 / -1;">
+              <span>邮箱 SMTP 授权码（非登录密码；普通成员不可见）</span>
+              <input type="password" id="input-smtp-pass" class="text-input" placeholder="填写发件邮箱的 SMTP 授权码（留空表示不修改已存密码）">
+            </label>
+          </div>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-epson">保存打印配置</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-test-epson">发送测试页到打印机</button>
+          </div>
         </section>
       </section>
       <!-- ==================== 页面 8: 错题详情（独立全屏视图） ==================== -->
@@ -1037,6 +1072,7 @@
       </div>
       <footer class="dialog-footer">
         <button type="button" class="btn btn-secondary" data-close-dialog="dialog-print">关闭</button>
+        <button type="button" class="btn btn-secondary" id="btn-send-epson-print">🖨️ 一键发 Epson 打印</button>
         <button type="button" class="btn btn-primary" id="btn-do-print">打印 / 另存 PDF</button>
       </footer>
     </div>
@@ -1244,6 +1280,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=92"></script>
+  <script type="module" src="./js/app.js?v=93"></script>
 </body>
 </html>

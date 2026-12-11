@@ -1,6 +1,7 @@
 const cloudStore = require('../../utils/cloud-store');
 const canvasPrint = require('../../utils/canvas-print');
 const richText = require('../../utils/rich-text');
+const fcClient = require('../../utils/fc-client');
 
 function getId(item) {
   return (item && (item._id || item.id)) || '';
@@ -281,11 +282,25 @@ Page({
       wx.hideLoading();
 
       wx.showActionSheet({
-        itemList: ['预览 A4 补弱卷（发给 Epson 云打印）', '保存到手机相册'],
-        success: (res) => {
+        itemList: ['🖨️ 一键发 Epson 打印机', '预览 A4 补弱卷（长按转发）', '保存到手机相册'],
+        success: async (res) => {
           if (res.tapIndex === 0) {
-            wx.previewImage({ urls: [tempFilePath] });
+            wx.showLoading({ title: '正在发送到打印机...', mask: true });
+            try {
+              const sent = await fcClient.sendEpsonImageFile({
+                filePath: tempFilePath,
+                title,
+                filename: 'zhicuozhixue-practice.png'
+              });
+              wx.hideLoading();
+              wx.showToast({ title: `已发送到 ${sent.to || 'Epson 打印机'}`, icon: 'success', duration: 2400 });
+            } catch (e) {
+              wx.hideLoading();
+              wx.showModal({ title: '发送失败', content: e.message || '请先在网页端设置页配置发件邮箱 SMTP', showCancel: false });
+            }
           } else if (res.tapIndex === 1) {
+            wx.previewImage({ urls: [tempFilePath] });
+          } else if (res.tapIndex === 2) {
             this.saveImageToAlbum(tempFilePath);
           }
         },

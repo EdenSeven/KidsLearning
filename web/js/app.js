@@ -2205,6 +2205,16 @@ function renderSettingsPage() {
   document.getElementById('input-fc-url').value = sync.fcUrl || '';
   document.getElementById('input-sync-token').value = sync.token || '';
   updateSyncStatusUi(store.syncStatus);
+
+  const printCfg = store.getPrintConfig();
+  const epsonEmailEl = document.getElementById('input-epson-email');
+  if (epsonEmailEl) {
+    epsonEmailEl.value = printCfg.printerEmail || '';
+    document.getElementById('input-smtp-host').value = printCfg.smtpHost || 'smtp.qq.com';
+    document.getElementById('input-smtp-port').value = String(printCfg.smtpPort || 465);
+    document.getElementById('input-smtp-user').value = printCfg.smtpUser || '';
+    document.getElementById('input-smtp-pass').value = printCfg.smtpPass || '';
+  }
 }
 
 function openAiProfileModal(profile = null) {
@@ -3792,6 +3802,83 @@ function bindEvents() {
       renderMistakesPage();
     }
     window.print();
+  });
+
+  document.getElementById('btn-send-epson-print')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-send-epson-print');
+    if (state.printMode === 'paper' && state.lastPrintPaperMeta?.mistake_ids?.length > 0 && !state.currentPrintPaperSaved) {
+      store.addPaper({
+        child_id: state.currentChildId,
+        ...state.lastPrintPaperMeta
+      });
+      state.currentPrintPaperSaved = true;
+      renderMistakesPage();
+    }
+    const preview = document.getElementById('print-sheet-preview');
+    const title = document.getElementById('input-print-title').value.trim() || '知错智学 A4 巩固卷';
+    const htmlDoc = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>${title}</title><style>body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#111;margin:18px;line-height:1.6;}table{border-collapse:collapse;width:100%;margin:8px 0;}th,td{border:1px solid #999;padding:5px 8px;text-align:center;}h2,h3,h4{margin:10px 0 6px;}.paper-q-item{margin-bottom:18px;page-break-inside:avoid;}.paper-answer-space{height:90px;border-bottom:1px dashed #ccc;margin-top:8px;}</style></head><body>${preview.innerHTML}</body></html>`;
+    const bytes = new TextEncoder().encode(htmlDoc);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    const attachmentBase64 = btoa(bin);
+
+    btn.disabled = true;
+    btn.textContent = '正在发送...';
+    try {
+      const res = await store.sendEpsonPrint({
+        title,
+        attachmentBase64,
+        filename: `${title.replace(/[\\/:*?"<>|]/g, '_')}.html`,
+        mimeType: 'text/html; charset=utf-8'
+      });
+      showProgressToast(`已发送到 Epson 打印机（${res.to}），请留意打印机出纸！`);
+    } catch (err) {
+      alert(`发送 Epson 打印失败：${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🖨️ 一键发 Epson 打印';
+    }
+  });
+
+  document.getElementById('btn-save-epson')?.addEventListener('click', async () => {
+    const passInput = document.getElementById('input-smtp-pass').value.trim();
+    const prev = store.getPrintConfig();
+    store.savePrintConfig({
+      printerEmail: document.getElementById('input-epson-email').value.trim() || 'anm2075g8yec88@print.rpt.epson.com.cn',
+      smtpHost: document.getElementById('input-smtp-host').value.trim() || 'smtp.qq.com',
+      smtpPort: Number(document.getElementById('input-smtp-port').value) || 465,
+      smtpUser: document.getElementById('input-smtp-user').value.trim(),
+      smtpPass: passInput || prev.smtpPass || ''
+    });
+    if (store.syncEnabled) {
+      await store.pushToCloud();
+    }
+    showProgressToast('Epson 云打印配置已保存并同步');
+  });
+
+  document.getElementById('btn-test-epson')?.addEventListener('click', async () => {
+    const btn = document.getElementById('btn-test-epson');
+    btn.disabled = true;
+    btn.textContent = '发送测试页中...';
+    try {
+      const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family:sans-serif;padding:24px;"><h2>知错智学 · Epson 云打印测试页</h2><p>如果你看到这张纸，说明家庭云打印通道已配置成功！</p></body></html>';
+      const bytes = new TextEncoder().encode(html);
+      let bin = '';
+      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      const res = await store.sendEpsonPrint({
+        title: '知错智学 · Epson 云打印测试页',
+        attachmentBase64: btoa(bin),
+        filename: 'epson-test.html',
+        mimeType: 'text/html; charset=utf-8',
+        printerEmail: document.getElementById('input-epson-email').value.trim()
+      });
+      showProgressToast(`测试页已发送至 ${res.to}，请查看打印机！`);
+    } catch (err) {
+      alert(`测试发送失败：${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '发送测试页到打印机';
+    }
   });
   document.getElementById('dialog-print')?.addEventListener('close', () => {
     state.currentPrintPaperSaved = false;
