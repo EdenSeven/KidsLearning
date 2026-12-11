@@ -115,7 +115,7 @@
       </view>
     </scroll-view>
 
-    <!-- 状态分段切换：待攻克 / 已攻克 -->
+    <!-- 状态分段切换：待攻克 / 已攻克 / 已组试卷 -->
     <view class="segmented">
       <view
         class="seg-item {{statusTab === 'pending' ? 'active' : ''}}"
@@ -127,31 +127,77 @@
         data-status="mastered"
         bindtap="onSwitchStatus"
       >已攻克 ({{masteredCount}})</view>
+      <view
+        class="seg-item {{statusTab === 'papers' ? 'active' : ''}}"
+        data-status="papers"
+        bindtap="onSwitchStatus"
+      >已组试卷 ({{papersCount}})</view>
+    </view>
+
+    <!-- 组题出卷工具栏（待攻克 Tab 下可用） -->
+    <view class="paper-mode-bar" wx:if="{{statusTab === 'pending' && mistakes.length > 0}}">
+      <view class="paper-mode-tip" wx:if="{{paperMode}}">
+        <text>已选 {{selectedPaperCount}} 题</text>
+        <text class="paper-select-all" bindtap="onToggleSelectAllPaper">{{allPaperSelected ? '取消全选' : '全选本页'}}</text>
+      </view>
+      <view class="paper-mode-tip" wx:else>
+        <text>勾选错题可直接生成 A4 重做卷并支持拍照批改</text>
+      </view>
+      <view
+        class="paper-mode-btn {{paperMode ? 'is-cancel' : ''}}"
+        bindtap="onTogglePaperMode"
+      >{{paperMode ? '取消组卷' : '📝 组题出卷'}}</view>
     </view>
 
     <!-- 从 AI 诊断 / 学情报表下钻时展示的活动筛选标签 -->
-    <view class="filter-banner" wx:if="{{activeFilter}}">
+    <view class="filter-banner" wx:if="{{activeFilter && statusTab !== 'papers'}}">
       <text class="filter-text">筛选：{{activeFilter.label}}</text>
       <text class="filter-clear" bindtap="onClearActiveFilter">✕ 清除</text>
     </view>
 
+    <!-- 已组试卷列表 -->
+    <view class="paper-list" wx:if="{{statusTab === 'papers'}}">
+      <block wx:if="{{papers.length > 0}}">
+        <view class="paper-card" wx:for="{{papers}}" wx:key="_key">
+          <view class="paper-card-top">
+            <view class="paper-title">{{item.title}}</view>
+            <text class="paper-status-tag {{item.status === 'graded' ? 'is-graded' : 'is-pending'}}">{{item.statusLabel}}</text>
+          </view>
+          <view class="paper-meta">{{item.metaText}}</view>
+          <view class="paper-actions">
+            <view class="paper-act-btn" data-id="{{item._key}}" bindtap="onExportExistingPaper">导出 A4 卷</view>
+            <view class="paper-act-btn primary" data-id="{{item._key}}" bindtap="onOpenGradePaper">{{item.status === 'graded' ? '查看 / 重批' : '拍照 / 录入批改'}}</view>
+            <view class="paper-act-btn danger" data-id="{{item._key}}" bindtap="onDeletePaper">删除</view>
+          </view>
+        </view>
+      </block>
+      <view class="card empty-card" wx:else>
+        <view class="empty-title">还没有组过试卷</view>
+        <view class="empty-sub">切回「待攻克」，点击「📝 组题出卷」勾选错题即可生成练习卷，做完后可拍照 AI 批改并同步攻克进度。</view>
+      </view>
+    </view>
+
     <!-- 紧凑双行 Apple 风格错题卡片列表 -->
-    <view class="mistake-list" wx:if="{{mistakes.length > 0}}">
+    <view class="mistake-list {{paperMode ? 'has-bottom-bar' : ''}}" wx:elif="{{mistakes.length > 0}}">
       <view
-        class="mistake-card"
+        class="mistake-card {{paperMode && selectedPaperMap[item._key] ? 'is-selected' : ''}}"
         wx:for="{{mistakes}}"
         wx:key="_key"
         data-id="{{item._key}}"
-        bindtap="onOpenDetail"
+        bindtap="{{paperMode ? 'onTogglePaperSelect' : 'onOpenDetail'}}"
       >
         <view class="card-line1">
           <view class="line1-left">
+            <view class="paper-check {{selectedPaperMap[item._key] ? 'checked' : ''}}" wx:if="{{paperMode}}">
+              <text wx:if="{{selectedPaperMap[item._key]}}">✓</text>
+            </view>
             <text class="subj-tag">{{item.subjectName}}</text>
             <text class="kp-text">{{item.knowledge_point || '综合知识点'}}</text>
           </view>
           <view class="line1-right">
             <text class="reason-tag" wx:if="{{item.error_reason}}">{{item.error_reason}}</text>
             <text class="status-tag mastered" wx:if="{{item.status === 'mastered'}}">已攻克</text>
+            <text class="status-tag consolidating" wx:elif="{{item.correct_streak >= 1}}">巩固中 {{item.correct_streak}}/2</text>
             <text class="status-tag stubborn" wx:elif="{{item.isStubborn}}">练过{{item.reviewCount}}次</text>
             <text class="status-tag reviewed" wx:elif="{{item.reviewCount > 0}}">练{{item.reviewCount}}次</text>
           </view>
@@ -172,5 +218,19 @@
     </view>
   </view>
 
+  <!-- 组卷底部悬浮确认栏 -->
+  <view class="paper-bottom-bar" wx:if="{{!loading && statusTab === 'pending' && paperMode}}">
+    <view class="paper-bottom-info">已选 <text class="paper-bottom-num">{{selectedPaperCount}}</text> 题</view>
+    <button
+      class="btn-primary paper-create-btn"
+      disabled="{{selectedPaperCount === 0 || generatingPaper}}"
+      loading="{{generatingPaper}}"
+      bindtap="onGenerateMistakesPaper"
+    >
+      生成 A4 试卷并保存
+    </button>
+  </view>
+
+  <canvas type="2d" id="mistakes-paper-canvas" class="hidden-canvas"></canvas>
   <view class="loading-box" wx:if="{{loading}}">加载中...</view>
 </view>

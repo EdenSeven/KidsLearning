@@ -6,6 +6,7 @@
     "pages/reports/index",
     "pages/detail/index",
     "pages/practice/index",
+    "pages/paper-grade/index",
     "pages/settings/index"
   ],
   "window": {

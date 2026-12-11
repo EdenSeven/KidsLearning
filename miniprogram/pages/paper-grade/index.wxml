@@ -1,0 +1,82 @@
+<view class="page" wx:if="{{!loading && paper}}">
+  <view class="header-card">
+    <view class="paper-title">{{paper.title}}</view>
+    <view class="paper-sub">共 {{questions.length}} 题 · 连续做对 2 次自动标为「已攻克」</view>
+  </view>
+
+  <!-- 多页拍照 AI 自动批改区 -->
+  <view class="ai-box">
+    <view class="ai-box-top">
+      <view>
+        <view class="ai-box-title">📷 拍照 AI 自动批改（支持多页）</view>
+        <view class="ai-box-sub">{{photos.length > 0 ? '已添加 ' + photos.length + ' 页作答照片，可继续添页或开始批改' : '支持多页连续拍照或相册多选，AI 自动识别每题对错'}}</view>
+      </view>
+    </view>
+
+    <view class="photo-strip" wx:if="{{photos.length > 0}}">
+      <view class="photo-item" wx:for="{{photos}}" wx:key="index">
+        <image class="photo-img" src="{{item}}" mode="aspectFill" data-src="{{item}}" bindtap="onPreviewPhoto"></image>
+        <view class="photo-del" data-index="{{index}}" catchtap="onRemovePhoto">✕</view>
+        <view class="photo-idx">第{{index + 1}}页</view>
+      </view>
+    </view>
+
+    <view class="ai-btn-row">
+      <button class="btn-secondary ai-btn" bindtap="onAddPhotos">{{photos.length > 0 ? '+ 继续添页' : '拍照 / 选图'}}</button>
+      <button
+        class="btn-primary ai-btn"
+        disabled="{{photos.length === 0 || aiGrading}}"
+        loading="{{aiGrading}}"
+        bindtap="onRunAiGrade"
+      >
+        {{aiGrading ? 'AI 批改中...' : '开始 AI 批改'}}
+      </button>
+    </view>
+  </view>
+
+  <!-- 逐题批改结果列表 -->
+  <view class="q-list">
+    <view class="q-card" wx:for="{{questions}}" wx:key="mistake_id">
+      <view class="q-head">
+        <text class="q-num">第 {{item.order}} 题</text>
+        <text class="q-kp">{{item.knowledge_point || '综合知识点'}}</text>
+      </view>
+      <view class="q-snippet">{{item.question_snippet || '（无题干摘要）'}}</view>
+
+      <view class="q-ai-note" wx:if="{{item.student_answer || item.comment}}">
+        <view wx:if="{{item.student_answer}}">作答：{{item.student_answer}}</view>
+        <view wx:if="{{item.comment}}">批注：{{item.comment}}</view>
+      </view>
+
+      <view class="q-toggle-row">
+        <view
+          class="q-toggle-btn is-correct {{item.result === 'correct' ? 'active' : ''}}"
+          data-index="{{index}}"
+          data-val="correct"
+          bindtap="onMarkQuestion"
+        >✓ 做对</view>
+        <view
+          class="q-toggle-btn is-wrong {{item.result === 'wrong' ? 'active' : ''}}"
+          data-index="{{index}}"
+          data-val="wrong"
+          bindtap="onMarkQuestion"
+        >✗ 做错</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部确认同步栏 -->
+  <view class="bottom-bar">
+    <view class="bottom-progress">已标记 {{markedCount}} / {{questions.length}} 题</view>
+    <button
+      class="btn-primary sync-btn"
+      disabled="{{markedCount < questions.length || syncing}}"
+      loading="{{syncing}}"
+      bindtap="onConfirmSync"
+    >
+      确认同步批改结果
+    </button>
+  </view>
+</view>
+
+<view class="loading-box" wx:if="{{loading}}">加载中...</view>

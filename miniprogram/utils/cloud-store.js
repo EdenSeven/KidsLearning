@@ -874,6 +874,135 @@ async function selectAiModel(profileId, modelId) {
   return persistAiConfig(next);
 }
 
+// ==================== 组卷记录与批改回流 ====================
+async function getPapers(childId) {
+  await ensureInitialized();
+  const list = readCollection('papers');
+  return list
+    .filter((p) => !childId || p.child_id === childId)
+    .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+}
+
+async function getPaperById(paperId) {
+  await ensureInitialized();
+  return readCollection('papers').find((p) => getId(p) === paperId) || null;
+}
+
+async function addPaper({ child_id, title, mistake_ids = [], include_variants = false }) {
+  await ensureInitialized();
+  const papers = readCollection('papers');
+  const mistakes = readCollection('mistakes');
+  const questions = (mistake_ids || []).map((mid, idx) => {
+    const m = mistakes.find((item) => getId(item) === mid);
+    return {
+      order: idx + 1,
+      mistake_id: mid,
+      knowledge_point: (m && m.knowledge_point) || '综合知识点',
+      subject_id: (m && m.subject_id) || 'sub_math',
+      question_snippet: String((m && (m.question_md || m.question)) || '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120),
+      result: null,
+      student_answer: '',
+      comment: ''
+    };
+  });
+  const record = {
+    _id: `paper_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    child_id,
+    title: title || '错题重做练习卷',
+    mistake_ids: [...(mistake_ids || [])],
+    include_variants: Boolean(include_variants),
+    questions,
+    status: 'pending',
+    graded_at: null,
+    created_at: Date.now()
+  };
+  writeCollection('papers', [record, ...papers]);
+  await syncAfterLocalWrite();
+  return record;
+}
+
+async function gradePaper(paperId, results = []) {
+  await ensureInitialized();
+  const papers = readCollection('papers');
+  const pIdx = papers.findIndex((p) => getId(p) === paperId);
+  if (pIdx === -1) return null;
+  const paper = { ...papers[pIdx] };
+
+  const resultMap = new Map((results || []).map((r) => [r.mistake_id, r]));
+  let correctCount = 0;
+  let wrongCount = 0;
+  let masteredCount = 0;
+  let consolidatingCount = 0;
+
+  const mistakes = readCollection('mistakes');
+  let mistakesChanged = false;
+
+  const updatedQuestions = (paper.questions || []).map((q) => {
+    const r = resultMap.get(q.mistake_id);
+    if (!r || (r.result !== 'correct' && r.result !== 'wrong')) return q;
+    const isCorrect = r.result === 'correct';
+    if (isCorrect) correctCount += 1;
+    else wrongCount += 1;
+
+    const mIdx = mistakes.findIndex((m) => getId(m) === q.mistake_id);
+    if (mIdx !== -1) {
+      const m = mistakes[mIdx];
+      const nextReview = Number(m.review_count || 0) + 1;
+      const prevStreak = Number(m.correct_streak || 0);
+      const nextStreak = isCorrect ? prevStreak + 1 : 0;
+      const shouldMaster = isCorrect && nextStreak >= 2;
+      const nextStatus = isCorrect ? (shouldMaster ? 'mastered' : m.status) : 'pending';
+      const patch = {
+        review_count: nextReview,
+        correct_streak: nextStreak,
+        status: nextStatus
+      };
+      if (m.status !== 'mastered' && nextStatus === 'mastered') {
+        patch.mastered_at = Date.now();
+        masteredCount += 1;
+      } else if (isCorrect && nextStatus === 'pending') {
+        consolidatingCount += 1;
+      }
+      if (!isCorrect && r.comment) {
+        patch.wrong_note = `${m.wrong_note ? `${m.wrong_note}；` : ''}复测未过：${r.comment}`;
+      }
+      mistakes[mIdx] = { ...m, ...patch };
+      mistakesChanged = true;
+    }
+
+    return {
+      ...q,
+      result: r.result,
+      student_answer: r.student_answer || q.student_answer || '',
+      comment: r.comment || q.comment || ''
+    };
+  });
+
+  if (mistakesChanged) {
+    writeCollection('mistakes', mistakes);
+  }
+
+  paper.questions = updatedQuestions;
+  paper.status = 'graded';
+  paper.graded_at = Date.now();
+  papers[pIdx] = paper;
+  writeCollection('papers', papers);
+  await syncAfterLocalWrite();
+
+  return { paper, correctCount, wrongCount, masteredCount, consolidatingCount };
+}
+
+async function deletePaper(paperId) {
+  await ensureInitialized();
+  const papers = readCollection('papers').filter((p) => getId(p) !== paperId);
+  writeCollection('papers', papers);
+  await syncAfterLocalWrite();
+}
+
 module.exports = {
   DEFAULT_SUBJECTS,
   getFamilyCode,
@@ -892,6 +1021,11 @@ module.exports = {
   deleteMistake,
   getLatestAiReport,
   saveAiReport,
+  getPapers,
+  getPaperById,
+  addPaper,
+  gradePaper,
+  deletePaper,
   getChildProgressSummary,
   getDashboardStats,
   getAiConfig,

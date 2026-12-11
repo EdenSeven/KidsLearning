@@ -1,6 +1,7 @@
 const cloudStore = require('../../utils/cloud-store');
 const fcClient = require('../../utils/fc-client');
 const richText = require('../../utils/rich-text');
+const canvasPrint = require('../../utils/canvas-print');
 
 const GRADES = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三'];
 const SEMESTERS = ['上学期', '下学期'];
@@ -40,7 +41,14 @@ Page({
 
     mistakes: [],
     pendingCount: 0,
-    masteredCount: 0
+    masteredCount: 0,
+    papersCount: 0,
+    papers: [],
+    paperMode: false,
+    selectedPaperMap: {},
+    selectedPaperCount: 0,
+    allPaperSelected: false,
+    generatingPaper: false
   },
 
   onLoad() {
@@ -111,10 +119,11 @@ Page({
         wx.showTabBar({ animation: false });
       }
 
-      const [subjects, children, savedChildId] = await Promise.all([
+      const [subjects, children, savedChildId, papersList] = await Promise.all([
         cloudStore.getSubjects(),
         cloudStore.getChildren(),
-        cloudStore.getCurrentChildId()
+        cloudStore.getCurrentChildId(),
+        cloudStore.getPapers()
       ]);
 
       const safeSubjects = Array.isArray(subjects) ? subjects : [];
@@ -149,7 +158,10 @@ Page({
         children: safeChildren,
         childIndex,
         currentChild,
-        childLabels
+        childLabels,
+        papersCount: Array.isArray(papersList)
+          ? papersList.filter((p) => !currentChild || p.child_id === getId(currentChild)).length
+          : 0
       });
 
       if (currentChild) {
@@ -170,6 +182,38 @@ Page({
     const { selectedSubjectId, statusTab, activeFilter } = this.data;
     const subjectParam = selectedSubjectId === 'all' ? undefined : selectedSubjectId;
 
+    const [allPending, allMastered, rawPapers] = await Promise.all([
+      cloudStore.getMistakes({ childId, subjectId: subjectParam, status: 'pending' }),
+      cloudStore.getMistakes({ childId, subjectId: subjectParam, status: 'mastered' }),
+      cloudStore.getPapers(childId)
+    ]);
+
+    const formatPaper = (p) => {
+      const qs = Array.isArray(p.questions) ? p.questions : [];
+      const correct = qs.filter((q) => q.result === 'correct').length;
+      const wrong = qs.filter((q) => q.result === 'wrong').length;
+      const d = p.created_at ? new Date(p.created_at) : null;
+      const dateStr = d ? `${d.getMonth() + 1}月${d.getDate()}日` : '';
+      return {
+        ...p,
+        _key: getId(p),
+        statusLabel: p.status === 'graded' ? `已批改 · 对${correct}错${wrong}` : '待批改',
+        metaText: `共 ${qs.length} 题${dateStr ? ` · ${dateStr} 组卷` : ''}${p.include_variants ? ' · 含变式题' : ''}`
+      };
+    };
+
+    const papers = (Array.isArray(rawPapers) ? rawPapers : []).map(formatPaper);
+
+    if (statusTab === 'papers') {
+      this.setData({
+        papers,
+        papersCount: papers.length,
+        pendingCount: Array.isArray(allPending) ? allPending.length : 0,
+        masteredCount: Array.isArray(allMastered) ? allMastered.length : 0
+      });
+      return;
+    }
+
     const query = {
       childId,
       subjectId: subjectParam,
@@ -182,11 +226,7 @@ Page({
       query.reason = activeFilter.reason;
     }
 
-    const [list, allPending, allMastered] = await Promise.all([
-      cloudStore.getMistakes(query),
-      cloudStore.getMistakes({ childId, subjectId: subjectParam, status: 'pending' }),
-      cloudStore.getMistakes({ childId, subjectId: subjectParam, status: 'mastered' })
-    ]);
+    const list = await cloudStore.getMistakes(query);
 
     const formatted = (Array.isArray(list) ? list : []).map((item) => {
       const sid = item.subject_id || item.subjectId || '';
@@ -198,12 +238,15 @@ Page({
         subjectName: (subj && subj.name) || item.subject_name || '未分类',
         previewText: stripMarkdown(item.question_md || item.question || '（无题目内容）'),
         reviewCount,
+        correct_streak: Number(item.correct_streak || 0),
         isStubborn: reviewCount >= 2 && item.status !== 'mastered'
       };
     });
 
     this.setData({
       mistakes: formatted,
+      papers,
+      papersCount: papers.length,
       pendingCount: Array.isArray(allPending) ? allPending.length : 0,
       masteredCount: Array.isArray(allMastered) ? allMastered.length : 0
     });
@@ -323,10 +366,168 @@ Page({
   async onSwitchStatus(e) {
     const tab = e.currentTarget.dataset.status;
     if (!tab || tab === this.data.statusTab) return;
-    this.setData({ statusTab: tab });
+    this.setData({ statusTab: tab, paperMode: false, selectedPaperMap: {}, selectedPaperCount: 0, allPaperSelected: false });
     if (this.data.currentChild) {
       await this.loadMistakes(getId(this.data.currentChild));
     }
+  },
+
+  // --- 错题本直接勾选组卷 & 已组试卷操作 ---
+  onTogglePaperMode() {
+    const next = !this.data.paperMode;
+    this.setData({
+      paperMode: next,
+      selectedPaperMap: {},
+      selectedPaperCount: 0,
+      allPaperSelected: false
+    });
+  },
+
+  onTogglePaperSelect(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const map = Object.assign({}, this.data.selectedPaperMap);
+    map[id] = !map[id];
+    const count = this.data.mistakes.filter((m) => map[m._key]).length;
+    this.setData({
+      selectedPaperMap: map,
+      selectedPaperCount: count,
+      allPaperSelected: this.data.mistakes.length > 0 && count === this.data.mistakes.length
+    });
+  },
+
+  onToggleSelectAllPaper() {
+    const nextAll = !this.data.allPaperSelected;
+    const map = {};
+    if (nextAll) {
+      this.data.mistakes.forEach((m) => { map[m._key] = true; });
+    }
+    this.setData({
+      selectedPaperMap: map,
+      selectedPaperCount: nextAll ? this.data.mistakes.length : 0,
+      allPaperSelected: nextAll
+    });
+  },
+
+  getPaperCanvasNode() {
+    return new Promise((resolve, reject) => {
+      wx.createSelectorQuery()
+        .in(this)
+        .select('#mistakes-paper-canvas')
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          const item = res && res[0];
+          if (item && item.node) resolve(item.node);
+          else reject(new Error('未找到试卷画布节点'));
+        });
+    });
+  },
+
+  async exportPaperA4ByItems(title, items) {
+    wx.showLoading({ title: '正在排版 A4 试卷...', mask: true });
+    try {
+      const canvas = await this.getPaperCanvasNode();
+      const result = await canvasPrint.exportA4PaperImage({
+        canvas,
+        title,
+        child: this.data.currentChild,
+        items,
+        subjectsMap: this.data.subjectsMap,
+        includeVariants: false,
+        includeAnswers: false
+      });
+      wx.hideLoading();
+      const tempFilePath = typeof result === 'string' ? result : (result && result.tempFilePath);
+      if (!tempFilePath) throw new Error('生成 A4 试卷图片失败');
+      wx.showActionSheet({
+        itemList: ['预览 A4 试卷（长按转发/打印）', '保存到手机相册'],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            wx.previewImage({ urls: [tempFilePath], current: tempFilePath });
+          } else if (res.tapIndex === 1) {
+            wx.saveImageToPhotosAlbum({
+              filePath: tempFilePath,
+              success: () => wx.showToast({ title: '已保存到相册', icon: 'success' }),
+              fail: () => wx.showToast({ title: '请授权相册权限后重试', icon: 'none' })
+            });
+          }
+        }
+      });
+    } catch (err) {
+      wx.hideLoading();
+      wx.showToast({ title: (err && err.message) || '导出失败', icon: 'none' });
+    }
+  },
+
+  async onGenerateMistakesPaper() {
+    const selected = this.data.mistakes.filter((m) => this.data.selectedPaperMap[m._key]);
+    if (selected.length === 0 || this.data.generatingPaper) return;
+    const child = this.data.currentChild;
+    const subj = this.data.selectedSubjectId === 'all'
+      ? '全科'
+      : ((this.data.subjectsMap[this.data.selectedSubjectId] && this.data.subjectsMap[this.data.selectedSubjectId].name) || '错题');
+    const title = `${(child && child.name) || ''}·${subj}错题重做练习卷`;
+
+    this.setData({ generatingPaper: true });
+    try {
+      await cloudStore.addPaper({
+        child_id: getId(child),
+        title,
+        mistake_ids: selected.map((m) => m._key),
+        include_variants: false
+      });
+      this.setData({
+        paperMode: false,
+        selectedPaperMap: {},
+        selectedPaperCount: 0,
+        allPaperSelected: false,
+        statusTab: 'papers'
+      });
+      await this.loadMistakes(getId(child));
+      wx.showToast({ title: '已保存到「已组试卷」', icon: 'success' });
+      await this.exportPaperA4ByItems(title, selected);
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '组卷失败', icon: 'none' });
+    } finally {
+      this.setData({ generatingPaper: false });
+    }
+  },
+
+  async onExportExistingPaper(e) {
+    const paperId = e.currentTarget.dataset.id;
+    const paper = await cloudStore.getPaperById(paperId);
+    if (!paper) return;
+    const allMistakes = await cloudStore.getMistakes({ childId: paper.child_id });
+    const mMap = new Map(allMistakes.map((m) => [getId(m), m]));
+    const items = (paper.mistake_ids || []).map((id) => mMap.get(id)).filter(Boolean);
+    if (items.length === 0) {
+      wx.showToast({ title: '该试卷关联错题已被删除', icon: 'none' });
+      return;
+    }
+    await this.exportPaperA4ByItems(paper.title, items);
+  },
+
+  onOpenGradePaper(e) {
+    const paperId = e.currentTarget.dataset.id;
+    if (!paperId) return;
+    wx.navigateTo({ url: `/pages/paper-grade/index?id=${encodeURIComponent(paperId)}` });
+  },
+
+  async onDeletePaper(e) {
+    const paperId = e.currentTarget.dataset.id;
+    if (!paperId) return;
+    wx.showModal({
+      title: '删除试卷',
+      content: '确认删除这份组卷记录吗？（不会删除原错题）',
+      success: async (res) => {
+        if (!res.confirm) return;
+        await cloudStore.deletePaper(paperId);
+        if (this.data.currentChild) {
+          await this.loadMistakes(getId(this.data.currentChild));
+        }
+        wx.showToast({ title: '已删除', icon: 'success' });
+      }
+    });
   },
 
   async onClearActiveFilter() {

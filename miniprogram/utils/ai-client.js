@@ -708,6 +708,74 @@ async function askMistakeTutor({ mistake, mode = 'custom', promptType, customQue
   });
 }
 
+/**
+ * 5. 拍照批改已组试卷（支持多页图片，匹配每题对错）
+ */
+async function gradePaperImage({ imageDataUrl, imageDataUrls, paperQuestions }) {
+  const images = Array.isArray(imageDataUrls) && imageDataUrls.length > 0
+    ? imageDataUrls.filter(Boolean)
+    : (imageDataUrl ? [imageDataUrl] : []);
+  if (images.length === 0) {
+    throw new Error('请至少拍摄或选择 1 张试卷照片');
+  }
+
+  const cfg = await resolveEffectiveAiConfig();
+  if (!cfg.configured) {
+    await new Promise((r) => setTimeout(r, 900));
+    return {
+      results: (paperQuestions || []).map((q, idx) => ({
+        mistake_id: q.mistake_id,
+        result: idx % 2 === 0 ? 'correct' : 'wrong',
+        student_answer: idx % 2 === 0 ? `演示识别（共${images.length}页）：作答正确` : `演示识别（共${images.length}页）：步骤有误`,
+        comment: idx % 2 === 0 ? '演示模式判定做对，连续做对 2 次将自动攻克。' : '演示模式判定仍需巩固（请在设置页接入真实视觉大模型）。'
+      }))
+    };
+  }
+
+  const qListText = (paperQuestions || [])
+    .map((q, idx) => `第 ${idx + 1} 题（ID: ${q.mistake_id}）：\n题干：${toPlainSnippet(q.question, 240)}\n参考答案/解析：${toPlainSnippet(q.analysis, 260)}`)
+    .join('\n\n');
+
+  const prompt = `你是一位严谨的批改老师。孩子刚刚重做了下方试卷中的错题，我按顺序上传了 ${images.length} 页孩子写完的纸质试卷拍照图片（所有题目可能分散在不同页上）。请逐页仔细辨认手写答案与计算过程，对照每道题的题干与参考解析，判断每道题孩子是做对了还是做错了（或未作答）。
+
+试卷题目清单：
+${qListText}
+
+严格返回 JSON 对象（不要输出多余文字）：
+{
+  "results": [
+    {
+      "mistake_id": "对应上面清单中的 ID",
+      "result": "correct 或 wrong",
+      "student_answer": "孩子在纸上写的答案简述",
+      "comment": "简短批改评语（指出对了哪里或错在哪里，未作答也请注明）"
+    }
+  ]
+}`;
+
+  const raw = await callChatCompletion({
+    apiUrl: cfg.apiUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.activeModel,
+    jsonMode: true,
+    maxTokens: 1800,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          ...images.map((url) => ({ type: 'image_url', image_url: { url } }))
+        ]
+      }
+    ]
+  });
+
+  const parsed = extractJsonObject(raw);
+  return {
+    results: Array.isArray(parsed.results) ? parsed.results : []
+  };
+}
+
 module.exports = {
   AI_PRESETS,
   extractJsonObject,
@@ -718,5 +786,6 @@ module.exports = {
   recognizeMistakeImage,
   generateWeaknessDiagnosis,
   generateMoreVariant,
-  askMistakeTutor
+  askMistakeTutor,
+  gradePaperImage
 };
