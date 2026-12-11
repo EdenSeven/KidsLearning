@@ -167,6 +167,17 @@ async function getActiveCredentials() {
   return cfg;
 }
 
+// 拍照批改模块（旧版移植）使用的配置获取函数：未配置时返回 configured:false 走演示模式，
+// 不抛错。现行口径以 getActiveCredentials 为准，这里补一层兼容，避免调用未定义函数。
+async function resolveEffectiveAiConfig() {
+  try {
+    const cfg = await getActiveCredentials();
+    return Object.assign({}, cfg, { configured: true });
+  } catch (e) {
+    return { configured: false };
+  }
+}
+
 /**
  * 测试模型配置连通性
  */

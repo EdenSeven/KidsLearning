@@ -180,6 +180,7 @@ const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 
 | 现象 | 原因 / 处理 |
 | :--- | :--- |
+| **「加载失败，请下拉重试」**（进错题页就弹） | 多为数据层调用了未定义函数导致 bootstrap 抛错。2026-12-11 修复：组卷模块从旧 CloudBase 版移植时残留 `ensureInitialized` / `readCollection` / `writeCollection` / `syncAfterLocalWrite` / `getId`（已在 FC 改造中删除或更名），现已补兼容别名并统一走 `pullFromFc` / `pushToFc`；`ai-client.js` 的 `resolveEffectiveAiConfig` 同类问题也已补。若仍复现，开调试器看 `console.error('[mistakes] bootstrap error')` 的具体报错 |
 | `无法连接云端服务：request:fail ...` | 域名没加进 request 合法域名 / 未备案 / 证书失效；或填了 `*.fcapp.run` |
 | 连接测试提示「口令不正确」 | `X-Family-Token` 与服务端 `USER_TOKEN` / `ADMIN_TOKEN` 不一致；注意别带空格 |
 | `/api/health` 返回 `storage: "local"` | 没配 OSS；FC 实例重启后数据会丢，按 `server/DEPLOY_ALIYUN.md` 补 OSS 环境变量 |

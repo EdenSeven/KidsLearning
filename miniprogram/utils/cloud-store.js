@@ -875,8 +875,23 @@ async function selectAiModel(profileId, modelId) {
 }
 
 // ==================== 组卷记录与批改回流 ====================
+// 组卷模块由旧 CloudBase 版移植，沿用了一组旧版本地 API；FC 版已更名为下列函数，
+// 这里补一层兼容别名，避免调用未定义函数导致页面 bootstrap 抛错。
+function getId(item) {
+  return (item && (item._id || item.id)) || '';
+}
+function readCollection(collection) {
+  return readLocalList(collection);
+}
+function writeCollection(collection, list) {
+  writeLocalList(collection, list);
+}
+async function syncAfterLocalWrite() {
+  await pushToFc();
+}
+
 async function getPapers(childId) {
-  await ensureInitialized();
+  await pullFromFc();
   const list = readCollection('papers');
   return list
     .filter((p) => !childId || p.child_id === childId)
@@ -884,12 +899,12 @@ async function getPapers(childId) {
 }
 
 async function getPaperById(paperId) {
-  await ensureInitialized();
+  await pullFromFc();
   return readCollection('papers').find((p) => getId(p) === paperId) || null;
 }
 
 async function addPaper({ child_id, title, mistake_ids = [], include_variants = false }) {
-  await ensureInitialized();
+  await pullFromFc();
   const papers = readCollection('papers');
   const mistakes = readCollection('mistakes');
   const questions = (mistake_ids || []).map((mid, idx) => {
@@ -926,7 +941,7 @@ async function addPaper({ child_id, title, mistake_ids = [], include_variants = 
 }
 
 async function gradePaper(paperId, results = []) {
-  await ensureInitialized();
+  await pullFromFc();
   const papers = readCollection('papers');
   const pIdx = papers.findIndex((p) => getId(p) === paperId);
   if (pIdx === -1) return null;
@@ -997,7 +1012,7 @@ async function gradePaper(paperId, results = []) {
 }
 
 async function deletePaper(paperId) {
-  await ensureInitialized();
+  await pullFromFc();
   const papers = readCollection('papers').filter((p) => getId(p) !== paperId);
   writeCollection('papers', papers);
   await syncAfterLocalWrite();
