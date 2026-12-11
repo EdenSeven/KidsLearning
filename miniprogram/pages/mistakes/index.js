@@ -105,7 +105,7 @@ Page({
       const needsAuth = !familyCode || (Boolean(fcBaseUrl) && !hasFcToken);
       if (needsAuth) {
         if (typeof wx.hideTabBar === 'function') {
-          wx.hideTabBar({ animation: false });
+          wx.hideTabBar({ animation: false, fail: () => {} });
         }
         this.setData({
           loading: false,
@@ -116,7 +116,7 @@ Page({
         return;
       }
       if (typeof wx.showTabBar === 'function') {
-        wx.showTabBar({ animation: false });
+        wx.showTabBar({ animation: false, fail: () => {} });
       }
 
       const [subjects, children, savedChildId, papersList] = await Promise.all([
@@ -562,6 +562,14 @@ Page({
 
   onGoCapture() {
     wx.switchTab({ url: '/pages/capture/index' });
+  },
+
+  onCardTap(e) {
+    if (this.data.paperMode) {
+      this.onTogglePaperSelect(e);
+    } else {
+      this.onOpenDetail(e);
+    }
   },
 
   onOpenDetail(e) {

@@ -19,7 +19,7 @@ App({
 
     const needsAuth = !familyCode || (Boolean(this.globalData.fcBaseUrl) && !fcClient.getToken());
     if (needsAuth && typeof wx.hideTabBar === 'function') {
-      wx.hideTabBar({ animation: false });
+      wx.hideTabBar({ animation: false, fail: () => {} });
     }
   },
 

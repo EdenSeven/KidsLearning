@@ -184,7 +184,7 @@
         wx:for="{{mistakes}}"
         wx:key="_key"
         data-id="{{item._key}}"
-        bindtap="{{paperMode ? 'onTogglePaperSelect' : 'onOpenDetail'}}"
+        bindtap="onCardTap"
       >
         <view class="card-line1">
           <view class="line1-left">
