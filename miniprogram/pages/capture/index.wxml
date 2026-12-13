@@ -23,10 +23,29 @@
 
       <!-- 识别进行中：原图已提交给 AI，收起大图，整卡切换为居中处理态 -->
       <view class="preview-wrap" wx:elif="{{!recognizing}}">
-        <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindtap="onPreviewImage" />
+        <view class="crop-stage" id="mp-crop-stage">
+          <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindload="onImageLoad" />
+          <view
+            wx:if="{{cropReady}}"
+            class="crop-box"
+            style="left: {{cropBoxPx.left}}px; top: {{cropBoxPx.top}}px; width: {{cropBoxPx.width}}px; height: {{cropBoxPx.height}}px;"
+            data-mode="move"
+            catchtouchstart="onCropTouchStart"
+            catchtouchmove="onCropTouchMove"
+            catchtouchend="onCropTouchEnd"
+          >
+            <view class="crop-handle nw" data-mode="nw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+            <view class="crop-handle ne" data-mode="ne" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+            <view class="crop-handle sw" data-mode="sw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+            <view class="crop-handle se" data-mode="se" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+          </view>
+        </view>
+        <view class="crop-tip">拖动蓝色框或四角调整识别区域</view>
         <view class="preview-actions">
-          <view class="mini-btn" bindtap="onChooseImage">重新选图</view>
-          <view class="mini-btn danger" bindtap="onClearImage">移除图片</view>
+          <view class="mini-btn" bindtap="onSelectFullImage">全选整图</view>
+          <view class="mini-btn" bindtap="onPreviewImage">查看大图</view>
+          <view class="mini-btn" bindtap="onChooseImage">重选</view>
+          <view class="mini-btn danger" bindtap="onClearImage">移除</view>
         </view>
       </view>
 
@@ -69,6 +88,20 @@
       <view class="section-header">
         <view class="section-title">核对与编辑错题</view>
         <view class="section-tip">可直接修改任意字段</view>
+      </view>
+
+      <view class="ai-fix-bar">
+        <input
+          class="ai-fix-input"
+          placeholder="有识别误差？输入纠错要求让 AI 修改"
+          value="{{aiFixPrompt}}"
+          bindinput="onAiFixInput"
+          confirm-type="send"
+          bindconfirm="onAiFix"
+        />
+        <button class="ai-fix-btn" size="mini" loading="{{refining}}" disabled="{{refining}}" bindtap="onAiFix">
+          {{refining ? '修改中' : 'AI 纠错'}}
+        </button>
       </view>
 
       <view class="grid-2">

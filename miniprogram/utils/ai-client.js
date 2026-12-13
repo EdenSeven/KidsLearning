@@ -118,7 +118,7 @@ const MIN_JSON_OUTPUT_TOKENS = 6000;
 const MAX_OUTPUT_TOKENS = 12000;
 const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
 
-async function callChatCompletion({ apiUrl, apiKey, model, messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
+async function callChatCompletion({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
   const serverManaged = fcClient.getServerAi();
   if (!apiUrl || !model || (!serverManaged && !apiKey)) {
     throw new Error('请先在「家庭与设置」配置大模型 API 地址、API Key 和模型名称');
@@ -132,6 +132,7 @@ async function callChatCompletion({ apiUrl, apiKey, model, messages, jsonMode = 
       apiUrl: String(apiUrl).trim().replace(/\/+$/, ''),
       apiKey: String(apiKey).trim(),
       model: String(model).trim(),
+      modelType,
       messages,
       maxTokens: budget,
       jsonMode
@@ -270,6 +271,7 @@ ${JSON.stringify(subjectDict)}
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
     model: cfg.activeModel,
+    modelType: 'vision',
     jsonMode: true,
     maxTokens: 2000,
     messages: [
@@ -787,6 +789,87 @@ ${qListText}
   };
 }
 
+async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = '', grade = '', semester = '' }) {
+  const cleanInstruction = String(instruction || '').trim();
+  if (!cleanInstruction) {
+    throw new Error('请先输入纠错要求');
+  }
+  const cfg = await getActiveCredentials();
+  const subjects = await cloudStore.getSubjects();
+  const subjectDict = subjects.map((s) => ({
+    subject_id: s._id || s.id,
+    name: s.name,
+    error_reasons: s.error_reasons
+  }));
+
+  const prompt = `你是一位资深中国中小学教师。用户刚录入一道错题，发现识别或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、解析与变式题，返回完整 JSON 对象（不要输出多余解释）。
+
+学生档案：${grade || '四年级'}${semester || '上册'}
+候选学科与错因字典：
+${JSON.stringify(subjectDict)}
+
+当前已录入内容：
+${JSON.stringify({
+  subject_id: currentMistake.subject_id,
+  knowledge_point: currentMistake.knowledge_point,
+  error_reason: currentMistake.error_reason,
+  difficulty: currentMistake.difficulty,
+  question_md: currentMistake.question_md,
+  wrong_note: currentMistake.wrong_note,
+  analysis_md: currentMistake.analysis_md,
+  variant_question_md: currentMistake.variant_question_md,
+  variant_answer_md: currentMistake.variant_answer_md
+})}
+
+用户的纠错要求：
+${cleanInstruction}
+
+必须严格输出包含以下字段的 JSON（纯文本，不要输出 HTML 标签）：
+{
+  "subject_id": "匹配的 subject_id",
+  "knowledge_point": "知识点名称",
+  "error_reason": "从对应学科 error_reasons 中选择 1 项",
+  "difficulty": "基础 | 中等 | 拔高",
+  "question_md": "修正后的纯文本题干",
+  "wrong_note": "修正后的一句话错因概括",
+  "analysis_md": "修正后的纯文本解析",
+  "variant_question_md": "同类变式题纯文本题干",
+  "variant_answer_md": "变式题参考答案纯文本"
+}`;
+
+  const hasImg = Boolean(imageBase64);
+  const imageUrl = String(imageBase64 || '').startsWith('data:image/')
+    ? imageBase64
+    : `data:image/jpeg;base64,${imageBase64}`;
+  const content = hasImg
+    ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }]
+    : prompt;
+
+  const raw = await callChatCompletion({
+    apiUrl: cfg.apiUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.activeModel,
+    modelType: hasImg ? 'vision' : 'text',
+    jsonMode: true,
+    maxTokens: 2200,
+    messages: [{ role: 'user', content }]
+  });
+
+  const parsed = extractJsonObject(raw);
+  const matchedSubj = subjects.find((s) => (s._id || s.id) === parsed.subject_id || (s._id || s.id) === currentMistake.subject_id) || subjects[0];
+  return {
+    subject_id: (matchedSubj && (matchedSubj._id || matchedSubj.id)) || currentMistake.subject_id,
+    knowledge_point: String(parsed.knowledge_point || currentMistake.knowledge_point || '综合知识点').trim(),
+    error_reason: parsed.error_reason || currentMistake.error_reason || (matchedSubj && matchedSubj.error_reasons && matchedSubj.error_reasons[0]) || '',
+    difficulty: parsed.difficulty || currentMistake.difficulty || '中等',
+    question_md: parsed.question_md || currentMistake.question_md || '',
+    wrong_note: parsed.wrong_note !== undefined ? parsed.wrong_note : (currentMistake.wrong_note || ''),
+    analysis_md: parsed.analysis_md !== undefined ? parsed.analysis_md : (currentMistake.analysis_md || ''),
+    variant_question_md: parsed.variant_question_md !== undefined ? parsed.variant_question_md : (currentMistake.variant_question_md || ''),
+    variant_answer_md: parsed.variant_answer_md !== undefined ? parsed.variant_answer_md : (currentMistake.variant_answer_md || '')
+  };
+}
+
 module.exports = {
   AI_PRESETS,
   extractJsonObject,
@@ -795,6 +878,7 @@ module.exports = {
   testAiConnection,
   fetchProviderModels,
   recognizeMistakeImage,
+  refineMistakeWithAi,
   generateWeaknessDiagnosis,
   generateMoreVariant,
   askMistakeTutor,

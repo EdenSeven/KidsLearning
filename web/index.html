@@ -435,6 +435,13 @@
               <button type="button" class="btn btn-secondary btn-xs review-recrop-btn" id="btn-recrop-diagram">补裁原卷配图</button>
             </div>
 
+            <!-- AI 纠错微调条 -->
+            <div class="review-ai-fix-bar" id="review-ai-fix-bar">
+              <span class="review-ai-fix-badge">AI 纠错</span>
+              <input type="text" id="input-review-ai-fix" class="text-input review-ai-fix-input" placeholder="发现识别有误？输入纠错要求给 AI 修改（如：第2行数字应为 18；请重算标准答案）">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-review-ai-fix">发送纠错</button>
+            </div>
+
             <!-- 题目主区：去掉原图对照，题干编辑器占满整行（缩略图节点保留给 JS 兼容） -->
             <div class="review-section-title"><span class="review-sec-dot"></span>原题题干 <span class="review-sec-hint">· 可直接编辑（支持公式、函数图与插图）</span></div>
             <div class="review-main-split">
@@ -1064,7 +1071,7 @@
         <div class="print-paper-only-opts" id="print-paper-only-opts">
           <label class="check-option"><input type="checkbox" id="opt-print-space" checked> 每题预留作答空白</label>
           <label class="check-option"><input type="checkbox" id="opt-print-variants" checked> 附带同类变式题</label>
-          <label class="check-option"><input type="checkbox" id="opt-print-answers" checked> 卷末附参考答案页</label>
+          <label class="check-option"><input type="checkbox" id="opt-print-answers"> 卷末附参考答案页</label>
         </div>
       </div>
       <div class="dialog-body print-preview-scroll">
@@ -1280,6 +1287,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=93"></script>
+  <script type="module" src="./js/app.js?v=98"></script>
 </body>
 </html>

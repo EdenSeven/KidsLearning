@@ -16,6 +16,7 @@ import {
   fetchProviderModels,
   testAiConnection,
   recognizeMistakeImage,
+  refineMistakeWithAi,
   generateWeaknessDiagnosis,
   generateMoreVariant,
   askMistakeTutor,
@@ -45,9 +46,26 @@ const PAGE_TITLES = {
   detail: '错题详情'
 };
 
+const CHILD_STORAGE_KEY = 'kids_mistakes_current_child_v1';
+
+function loadSavedChildId() {
+  try {
+    return localStorage.getItem(CHILD_STORAGE_KEY) || 'child_01';
+  } catch {
+    return 'child_01';
+  }
+}
+
+function saveSelectedChildId(id) {
+  try {
+    if (id) localStorage.setItem(CHILD_STORAGE_KEY, id);
+    else localStorage.removeItem(CHILD_STORAGE_KEY);
+  } catch {}
+}
+
 const state = {
   activePage: 'mistakes',
-  currentChildId: 'child_01',
+  currentChildId: loadSavedChildId(),
 
   // 错题本页状态
   mistakesSubjectId: 'all',
@@ -201,6 +219,7 @@ function syncGlobalChildSelects() {
   const children = store.getChildren();
   if (!children.some((c) => c._id === state.currentChildId)) {
     state.currentChildId = children[0]?._id || '';
+    saveSelectedChildId(state.currentChildId);
   }
 
   const desktopSel = document.getElementById('global-child-select');
@@ -891,6 +910,7 @@ function renderCapturePage() {
 }
 
 function setCapturedImage(imgInfo) {
+  state.cropDiagramMode = false;
   state.captureImage = imgInfo;
   if (!imgInfo) {
     document.getElementById('crop-source-img').removeAttribute('src');
@@ -2158,6 +2178,7 @@ function renderChildrenPage() {
       switchBtn.textContent = '设为当前查看';
       switchBtn.addEventListener('click', () => {
         state.currentChildId = c._id;
+        saveSelectedChildId(c._id);
         state.practiceSelectedIds.clear();
         renderCurrentPage();
       });
@@ -3428,6 +3449,7 @@ function bindEvents() {
 
   const onChildChange = (newId) => {
     state.currentChildId = newId;
+    saveSelectedChildId(newId);
     state.mistakesKnowledgePoint = '';
     state.mistakesChapterId = '';
     state.mistakesReason = '';
@@ -3718,6 +3740,80 @@ function bindEvents() {
   document.getElementById('btn-review-save').addEventListener('click', () => saveReviewedCapture(false));
   document.getElementById('btn-review-save-next').addEventListener('click', () => saveReviewedCapture(true));
 
+  const runReviewAiFix = async () => {
+    const inputEl = document.getElementById('input-review-ai-fix');
+    const fixBtn = document.getElementById('btn-review-ai-fix');
+    const instruction = inputEl?.value.trim() || '';
+    if (!instruction) {
+      showProgressToast('请先输入纠错要求');
+      inputEl?.focus();
+      return;
+    }
+    const child = state.captureDraft?.child || store.getChildById(state.currentChildId);
+    const prevQuestionHtml = reviewEditors.question.getValue() || '';
+    const currentMistake = {
+      subject_id: document.getElementById('review-subject-select').value,
+      knowledge_point: document.getElementById('review-kp-input').value.trim(),
+      error_reason: document.getElementById('review-reason-select').value,
+      difficulty: document.getElementById('review-difficulty-select').value,
+      question_md: prevQuestionHtml,
+      wrong_note: document.getElementById('review-wrong-note').value.trim(),
+      standard_answers: parseStandardAnswersInput(document.getElementById('review-standard-answers')?.value || ''),
+      analysis_md: state.captureDraft?.result?.analysis_md || '',
+      variant_question_md: state.captureDraft?.result?.variant_question_md || '',
+      variant_answer_md: state.captureDraft?.result?.variant_answer_md || ''
+    };
+    fixBtn.disabled = true;
+    fixBtn.textContent = 'AI 修改中...';
+    try {
+      const updated = await refineMistakeWithAi({
+        currentMistake,
+        instruction,
+        imageDataUrl: state.captureDraft?.croppedInfo?.dataUrl || '',
+        child,
+        subjects: store.getSubjects()
+      });
+      if (state.captureDraft) {
+        state.captureDraft.result = { ...(state.captureDraft.result || {}), ...updated };
+      }
+      document.getElementById('review-subject-select').value = updated.subject_id;
+      document.getElementById('review-difficulty-select').value = updated.difficulty;
+      populateReviewSubFields(
+        updated.subject_id,
+        child.current_grade,
+        child.current_semester,
+        updated.knowledge_point,
+        '',
+        updated.error_reason
+      );
+      // 保留原有补裁配图 <img>（若 AI 输出中未包含）
+      let nextQ = updated.question_md || prevQuestionHtml;
+      const figMatch = prevQuestionHtml.match(/<p><img[^>]*class="question-figure-img"[^>]*><\/p>/i);
+      if (figMatch && !/question-figure-img/i.test(nextQ)) {
+        nextQ += figMatch[0];
+      }
+      reviewEditors.question.setValue(nextQ);
+      updateReviewCharCount();
+      document.getElementById('review-wrong-note').value = updated.wrong_note || '';
+      const revStdInput = document.getElementById('review-standard-answers');
+      if (revStdInput) revStdInput.value = formatStandardAnswersInput(updated.standard_answers);
+      inputEl.value = '';
+      showProgressToast('AI 已按纠错要求更新题目与解析，请核对后入库');
+    } catch (err) {
+      alert(`AI 纠错失败：${err.message}`);
+    } finally {
+      fixBtn.disabled = false;
+      fixBtn.textContent = '发送纠错';
+    }
+  };
+  document.getElementById('btn-review-ai-fix')?.addEventListener('click', runReviewAiFix);
+  document.getElementById('input-review-ai-fix')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runReviewAiFix();
+    }
+  });
+
   const dropzone = document.getElementById('capture-stage-pick');
   dropzone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -3736,6 +3832,7 @@ function bindEvents() {
   // 退出录入统一处理（框选底部与核对页头共用）
   document.querySelectorAll('.js-capture-exit').forEach((btn) => {
     btn.addEventListener('click', () => {
+      state.cropDiagramMode = false;
       setCapturedImage(null);
       state.captureDraft = null;
       setCaptureStage('pick');
@@ -3804,6 +3901,380 @@ function bindEvents() {
     window.print();
   });
 
+  async function renderPreviewDomToA4PngAttachments(previewEl, baseFilename) {
+    const pageW = 1240;
+    const pageH = 1754;
+    const padX = 84;
+    const padY = 88;
+    const maxW = pageW - padX * 2;
+    const lineH = 38;
+    const pages = [];
+
+    let canvas = document.createElement('canvas');
+    canvas.width = pageW;
+    canvas.height = pageH;
+    let ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, pageW, pageH);
+    let y = padY;
+
+    const newPage = () => {
+      pages.push({
+        filename: `${baseFilename}-p${pages.length + 1}.png`,
+        mimeType: 'image/png',
+        base64: canvas.toDataURL('image/png').split(',')[1]
+      });
+      canvas = document.createElement('canvas');
+      canvas.width = pageW;
+      canvas.height = pageH;
+      ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pageW, pageH);
+      y = padY;
+    };
+
+    const ensureSpace = (needed) => {
+      if (y + needed > pageH - padY) newPage();
+    };
+
+    const wrapLines = (text, width, font) => {
+      ctx.font = font;
+      const out = [];
+      for (const para of String(text || '').split(/\r?\n/)) {
+        if (!para.trim()) {
+          out.push('');
+          continue;
+        }
+        let cur = '';
+        for (const ch of para) {
+          const next = cur + ch;
+          if (ctx.measureText(next).width > width && cur) {
+            out.push(cur);
+            cur = ch;
+          } else {
+            cur = next;
+          }
+        }
+        if (cur) out.push(cur);
+      }
+      return out;
+    };
+
+    const drawTextBlock = (text, { font = '24px "PingFang SC", "Microsoft YaHei", sans-serif', color = '#111827', align = 'left', indent = 0, gapAfter = 10, lh = lineH } = {}) => {
+      const lines = wrapLines(text, maxW - indent, font);
+      ctx.fillStyle = color;
+      ctx.font = font;
+      for (const line of lines) {
+        ensureSpace(lh);
+        if (align === 'center') {
+          const w = ctx.measureText(line).width;
+          ctx.fillText(line, Math.max(padX, (pageW - w) / 2), y + lh * 0.72);
+        } else {
+          ctx.fillText(line, padX + indent, y + lh * 0.72);
+        }
+        y += lh;
+      }
+      y += gapAfter;
+    };
+
+    const drawTable = (tableEl) => {
+      const rows = [...tableEl.querySelectorAll('tr')];
+      if (!rows.length) return;
+      const colCount = Math.max(...rows.map((r) => r.children.length), 1);
+      const colW = maxW / colCount;
+      const cellPad = 10;
+      const cellLh = 32;
+
+      for (const tr of rows) {
+        const cells = [...tr.children];
+        const cellLines = cells.map((cell) =>
+          wrapLines(cell.textContent || '', colW - cellPad * 2, '22px "PingFang SC", "Microsoft YaHei", sans-serif')
+        );
+        const maxLines = Math.max(...cellLines.map((l) => Math.max(l.length, 1)), 1);
+        const rowH = maxLines * cellLh + cellPad * 2;
+        ensureSpace(rowH);
+
+        for (let c = 0; c < colCount; c++) {
+          const cell = cells[c];
+          const x = padX + c * colW;
+          const isTh = cell && cell.tagName === 'TH';
+          if (isTh) {
+            ctx.fillStyle = '#f3f4f6';
+            ctx.fillRect(x, y, colW, rowH);
+          }
+          ctx.strokeStyle = '#6b7280';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, y, colW, rowH);
+
+          const lines = cellLines[c] || [];
+          ctx.fillStyle = '#111827';
+          ctx.font = isTh
+            ? 'bold 22px "PingFang SC", "Microsoft YaHei", sans-serif'
+            : '22px "PingFang SC", "Microsoft YaHei", sans-serif';
+          lines.forEach((ln, li) => {
+            const tw = ctx.measureText(ln).width;
+            ctx.fillText(ln, x + Math.max(cellPad, (colW - tw) / 2), y + cellPad + li * cellLh + 23);
+          });
+        }
+        y += rowH;
+      }
+      y += 16;
+    };
+
+    const drawImg = async (imgEl) => {
+      const src = imgEl.getAttribute('src') || '';
+      if (!src.startsWith('data:')) return;
+      try {
+        const im = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = reject;
+          image.src = src;
+        });
+        const scale = Math.min(1, maxW / (im.naturalWidth || maxW), 420 / (im.naturalHeight || 420));
+        const dw = Math.round((im.naturalWidth || 300) * scale);
+        const dh = Math.round((im.naturalHeight || 200) * scale);
+        ensureSpace(dh + 16);
+        ctx.drawImage(im, padX, y, dw, dh);
+        y += dh + 16;
+      } catch {}
+    };
+
+    const walk = async (node) => {
+      if (!node) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = node.textContent?.trim();
+        if (t) drawTextBlock(t, { gapAfter: 6 });
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const cls = node.classList;
+      const tag = node.tagName;
+
+      if (cls?.contains('paper-answer-page')) {
+        if (y > padY + 20) newPage();
+        for (const ch of node.children) await walk(ch);
+        return;
+      }
+      if (cls?.contains('paper-header')) {
+        const h2 = node.querySelector('h2');
+        const meta = node.querySelector('.paper-meta');
+        if (h2) drawTextBlock(h2.textContent, { font: 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif', align: 'center', gapAfter: 8, lh: 46 });
+        if (meta) drawTextBlock(meta.textContent, { font: '22px "PingFang SC", "Microsoft YaHei", sans-serif', color: '#4b5563', align: 'center', gapAfter: 14, lh: 32 });
+        ensureSpace(16);
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(pageW - padX, y);
+        ctx.stroke();
+        y += 24;
+        return;
+      }
+      if (cls?.contains('paper-item')) {
+        ensureSpace(80);
+        for (const ch of node.children) await walk(ch);
+        y += 22;
+        return;
+      }
+      if (cls?.contains('paper-item-head')) {
+        drawTextBlock(node.textContent, { font: 'bold 25px "PingFang SC", "Microsoft YaHei", sans-serif', gapAfter: 8, lh: 36 });
+        return;
+      }
+      if (cls?.contains('paper-blank-space')) {
+        const blankH = 140;
+        ensureSpace(blankH + 16);
+        y += blankH;
+        ctx.save();
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = '#d1d5db';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(pageW - padX, y);
+        ctx.stroke();
+        ctx.restore();
+        y += 18;
+        return;
+      }
+      if (tag === 'TABLE') {
+        drawTable(node);
+        return;
+      }
+      if (tag === 'IMG') {
+        await drawImg(node);
+        return;
+      }
+      if (tag === 'H2' || tag === 'H3' || tag === 'H4') {
+        drawTextBlock(node.textContent, { font: 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif', gapAfter: 10, lh: 38 });
+        return;
+      }
+      if (tag === 'LI') {
+        drawTextBlock(`• ${node.textContent}`, { indent: 18, gapAfter: 6 });
+        return;
+      }
+      if (tag === 'P' && !node.querySelector('table, img')) {
+        drawTextBlock(node.textContent, { gapAfter: 10 });
+        return;
+      }
+      for (const ch of node.childNodes) {
+        await walk(ch);
+      }
+    };
+
+    for (const ch of previewEl.childNodes) {
+      await walk(ch);
+    }
+
+    pages.push({
+      filename: pages.length === 0 ? `${baseFilename}.png` : `${baseFilename}-p${pages.length + 1}.png`,
+      mimeType: 'image/png',
+      base64: canvas.toDataURL('image/png').split(',')[1]
+    });
+    if (pages.length > 1) {
+      pages.forEach((p, idx) => { p.filename = `${baseFilename}-p${idx + 1}.png`; });
+    }
+    return pages;
+  }
+
+  async function renderElementToA4PngAttachments(previewEl, title, baseFilename) {
+    const a4W = 794;
+    const a4H = 1123;
+    const scale = 1.6;
+    try {
+      const measureHost = document.createElement('div');
+      measureHost.style.cssText = `position:fixed;left:-99999px;top:0;width:${a4W}px;padding:36px 42px;box-sizing:border-box;background:#fff;color:#111;font-family:"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65;`;
+      const clone = previewEl.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.style.cssText = 'width:100%;margin:0;padding:0;background:#fff;color:#111;';
+      clone.querySelectorAll('img').forEach((img) => {
+        const src = img.getAttribute('src') || '';
+        if (src && !src.startsWith('data:')) {
+          img.remove();
+        }
+      });
+      measureHost.appendChild(clone);
+      document.body.appendChild(measureHost);
+      const totalH = Math.max(a4H, measureHost.scrollHeight + 24);
+      const serialized = new XMLSerializer().serializeToString(clone);
+      measureHost.remove();
+
+      const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${a4W}" height="${totalH}">
+        <foreignObject width="100%" height="100%">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="width:${a4W}px;min-height:${totalH}px;padding:36px 42px;box-sizing:border-box;background:#fff;color:#111;font-family:'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.65;">
+            <style>
+              *{box-sizing:border-box;}
+              .paper-header{text-align:center;border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:20px;}
+              .paper-header h2{margin:0 0 6px;font-size:19px;color:#111827;}
+              .paper-meta{font-size:12.5px;color:#4b5563;}
+              .paper-item{margin-bottom:22px;}
+              .paper-item-head{font-weight:700;font-size:14px;margin-bottom:8px;color:#111827;}
+              .paper-blank-space{height:96px;border-bottom:1px dashed #9ca3af;margin-top:10px;}
+              .paper-answer-page{margin-top:28px;padding-top:18px;border-top:1.5px dashed #6b7280;}
+              .md-content p{margin:6px 0;}
+              .md-content ul,.md-content ol{margin:6px 0;padding-left:22px;}
+              .md-table-wrap{margin:10px 0;}
+              table{border-collapse:collapse;width:100%;margin:8px 0;}
+              th,td{border:1px solid #6b7280;padding:6px 8px;text-align:center;font-size:13px;}
+              th{background:#f3f4f6;font-weight:600;}
+              h2,h3,h4{margin:10px 0 6px;}
+              img{max-width:100%;height:auto;display:block;margin:6px 0;}
+              .diag-print-section{margin-bottom:18px;}
+              .diag-print-sec-title{font-size:15px;font-weight:700;border-left:4px solid #2563eb;padding-left:8px;margin:12px 0 8px;}
+            </style>
+            ${serialized}
+          </div>
+        </foreignObject>
+      </svg>`;
+
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = svgUrl;
+      });
+
+      const fullCanvas = document.createElement('canvas');
+      fullCanvas.width = Math.round(a4W * scale);
+      fullCanvas.height = Math.round(totalH * scale);
+      const fctx = fullCanvas.getContext('2d');
+      fctx.fillStyle = '#ffffff';
+      fctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+      fctx.scale(scale, scale);
+      fctx.drawImage(img, 0, 0);
+
+      // Verify foreignObject actually painted visible content (not an all-white blank canvas)
+      const sampleData = fctx.getImageData(0, 0, fullCanvas.width, Math.min(fullCanvas.height, Math.round(a4H * scale))).data;
+      let hasInk = false;
+      for (let i = 0; i < sampleData.length; i += 64) {
+        if (sampleData[i] < 245 || sampleData[i + 1] < 245 || sampleData[i + 2] < 245) {
+          hasInk = true;
+          break;
+        }
+      }
+      if (!hasInk) {
+        throw new Error('SVG foreignObject rendered blank');
+      }
+
+      const pagePxH = Math.round(a4H * scale);
+      const pageCount = Math.max(1, Math.ceil(fullCanvas.height / pagePxH));
+      const pages = [];
+      for (let p = 0; p < pageCount; p++) {
+        const sy = p * pagePxH;
+        const sh = Math.min(pagePxH, fullCanvas.height - sy);
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = fullCanvas.width;
+        pageCanvas.height = pagePxH;
+        const pctx = pageCanvas.getContext('2d');
+        pctx.fillStyle = '#ffffff';
+        pctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        pctx.drawImage(fullCanvas, 0, sy, fullCanvas.width, sh, 0, 0, fullCanvas.width, sh);
+        const dataUrl = pageCanvas.toDataURL('image/png');
+        pages.push({
+          filename: pageCount === 1 ? `${baseFilename}.png` : `${baseFilename}-p${p + 1}.png`,
+          mimeType: 'image/png',
+          base64: dataUrl.split(',')[1]
+        });
+      }
+      return pages;
+    } catch {
+      return await renderPreviewDomToA4PngAttachments(previewEl, baseFilename);
+    }
+  }
+
+  function renderEpsonTestPagePngBase64() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1240;
+    canvas.height = 1754;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(72, 72, canvas.width - 144, canvas.height - 144);
+
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 46px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('知错智学 · Epson 云打印测试页', 120, 190);
+
+    ctx.strokeStyle = '#e5e7eb';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(120, 230);
+    ctx.lineTo(canvas.width - 120, 230);
+    ctx.stroke();
+
+    ctx.fillStyle = '#374151';
+    ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('如果你看到这张纸，说明家庭云打印通道已配置成功！', 120, 310);
+    ctx.fillText(`发送时间：${new Date().toLocaleString('zh-CN')}`, 120, 380);
+    ctx.fillText('支持格式：A4 错题巩固卷、AI 诊断报告（自动分页 PNG）', 120, 450);
+
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
   document.getElementById('btn-send-epson-print')?.addEventListener('click', async () => {
     const btn = document.getElementById('btn-send-epson-print');
     if (state.printMode === 'paper' && state.lastPrintPaperMeta?.mistake_ids?.length > 0 && !state.currentPrintPaperSaved) {
@@ -3816,22 +4287,19 @@ function bindEvents() {
     }
     const preview = document.getElementById('print-sheet-preview');
     const title = document.getElementById('input-print-title').value.trim() || '知错智学 A4 巩固卷';
-    const htmlDoc = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>${title}</title><style>body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#111;margin:18px;line-height:1.6;}table{border-collapse:collapse;width:100%;margin:8px 0;}th,td{border:1px solid #999;padding:5px 8px;text-align:center;}h2,h3,h4{margin:10px 0 6px;}.paper-q-item{margin-bottom:18px;page-break-inside:avoid;}.paper-answer-space{height:90px;border-bottom:1px dashed #ccc;margin-top:8px;}</style></head><body>${preview.innerHTML}</body></html>`;
-    const bytes = new TextEncoder().encode(htmlDoc);
-    let bin = '';
-    bytes.forEach((b) => { bin += String.fromCharCode(b); });
-    const attachmentBase64 = btoa(bin);
+    const safeBase = 'worksheet';
 
     btn.disabled = true;
-    btn.textContent = '正在发送...';
+    btn.textContent = '正在生成打印页...';
     try {
+      const attachments = await renderElementToA4PngAttachments(preview, title, safeBase);
+      btn.textContent = '正在发送...';
       const res = await store.sendEpsonPrint({
         title,
-        attachmentBase64,
-        filename: `${title.replace(/[\\/:*?"<>|]/g, '_')}.html`,
-        mimeType: 'text/html; charset=utf-8'
+        attachments,
+        textBody: ' '
       });
-      showProgressToast(`已发送到 Epson 打印机（${res.to}），请留意打印机出纸！`);
+      showProgressToast(`已发送到 Epson 打印机（${res.to}，共 ${attachments.length} 页），请留意打印机出纸！`);
     } catch (err) {
       alert(`发送 Epson 打印失败：${err.message}`);
     } finally {
@@ -3861,15 +4329,13 @@ function bindEvents() {
     btn.disabled = true;
     btn.textContent = '发送测试页中...';
     try {
-      const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family:sans-serif;padding:24px;"><h2>知错智学 · Epson 云打印测试页</h2><p>如果你看到这张纸，说明家庭云打印通道已配置成功！</p></body></html>';
-      const bytes = new TextEncoder().encode(html);
-      let bin = '';
-      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      const attachmentBase64 = renderEpsonTestPagePngBase64();
       const res = await store.sendEpsonPrint({
         title: '知错智学 · Epson 云打印测试页',
-        attachmentBase64: btoa(bin),
-        filename: 'epson-test.html',
-        mimeType: 'text/html; charset=utf-8',
+        attachmentBase64,
+        filename: 'epson-test.png',
+        mimeType: 'image/png',
+        textBody: ' ',
         printerEmail: document.getElementById('input-epson-email').value.trim()
       });
       showProgressToast(`测试页已发送至 ${res.to}，请查看打印机！`);

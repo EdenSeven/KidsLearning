@@ -524,7 +524,8 @@ const server = http.createServer(async (req, res) => {
       if (!printerEmail || !printerEmail.includes('@')) {
         return replyJson(400, { error: '无效的 Epson 打印机邮箱地址' });
       }
-      if (!body.attachmentBase64) {
+      const hasAttachments = Array.isArray(body.attachments) && body.attachments.length > 0;
+      if (!body.attachmentBase64 && !hasAttachments) {
         return replyJson(400, { error: '缺少打印附件内容' });
       }
 
@@ -535,10 +536,11 @@ const server = http.createServer(async (req, res) => {
         pass: smtpPass,
         to: printerEmail,
         subject: body.title || '知错智学云打印任务',
-        textBody: body.textBody || '知错智学自动发送的 A4 错题卷/诊断报告，请查收。',
+        textBody: body.textBody ?? ' ',
         filename: body.filename || 'zhicuozhixue-print.png',
         mimeType: body.mimeType || 'image/png',
-        attachmentBase64: body.attachmentBase64
+        attachmentBase64: body.attachmentBase64,
+        attachments: hasAttachments ? body.attachments : undefined
       });
 
       return replyJson(200, { ok: true, to: printerEmail });
@@ -584,7 +586,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    const isShell = safeRel === 'index.html' || safeRel === 'sw.js';
+    const isShell = safeRel === 'index.html' || safeRel === 'sw.js' || ext === '.js' || ext === '.css';
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': isShell ? 'no-cache' : 'public, max-age=300'

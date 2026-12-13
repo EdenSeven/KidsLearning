@@ -2282,8 +2282,101 @@ dialog::backdrop {
 .check-option {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface, #ffffff);
+  font-size: 13px;
+  color: var(--text-primary);
   cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.check-option:hover {
+  border-color: var(--accent, #007aff);
+}
+
+.check-option:has(input:checked) {
+  border-color: rgba(0, 122, 255, 0.45);
+  background: rgba(0, 122, 255, 0.08);
+  color: var(--accent, #007aff);
+  font-weight: 500;
+}
+
+.check-option input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1.5px solid #c7c7cc;
+  background: #ffffff;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.check-option input[type="checkbox"]::before {
+  content: "";
+  width: 8px;
+  height: 4.5px;
+  border-left: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(-45deg) scale(0);
+  margin-top: -1.5px;
+  transition: transform 0.14s ease;
+}
+
+.check-option input[type="checkbox"]:checked {
+  background: var(--accent, #007aff);
+  border-color: var(--accent, #007aff);
+}
+
+.check-option input[type="checkbox"]:checked::before {
+  transform: rotate(-45deg) scale(1);
+}
+
+.review-ai-fix-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 122, 255, 0.22);
+  background: rgba(0, 122, 255, 0.05);
+}
+
+.review-ai-fix-badge {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, #007aff);
+  background: rgba(0, 122, 255, 0.12);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.review-ai-fix-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .review-ai-fix-bar {
+    flex-wrap: wrap;
+  }
+  .review-ai-fix-input {
+    width: 100%;
+    flex: 1 1 100%;
+  }
 }
 
 .print-preview-scroll {

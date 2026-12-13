@@ -429,6 +429,110 @@ ${JSON.stringify(candidateChapters)}
   };
 }
 
+export async function refineMistakeWithAi({ currentMistake, instruction, imageDataUrl = '', child, subjects }) {
+  const cleanInstruction = String(instruction || '').trim();
+  if (!cleanInstruction) {
+    throw new Error('请先输入纠错要求');
+  }
+  const cfg = store.getAiConfig();
+  if (cfg.mode !== 'api' && cfg.mode !== 'server') {
+    await delay(800);
+    return {
+      ...currentMistake,
+      wrong_note: currentMistake.wrong_note || `已按要求「${cleanInstruction}」微调`
+    };
+  }
+
+  const subjectDict = (subjects || []).map((s) => ({
+    subject_id: s._id,
+    name: s.name,
+    error_reasons: s.error_reasons
+  }));
+
+  const prompt = `你是一位资深中国中小学教师。用户刚录入一道错题，发现识别或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、解析、标准答案与变式题，返回完整 JSON 对象（不要输出多余解释）。
+
+学生档案：${child?.current_grade || ''}${child?.current_semester || ''}
+候选学科与错因字典：
+${JSON.stringify(subjectDict)}
+
+当前已录入内容：
+${JSON.stringify({
+  subject_id: currentMistake.subject_id,
+  knowledge_point: currentMistake.knowledge_point,
+  error_reason: currentMistake.error_reason,
+  difficulty: currentMistake.difficulty,
+  question_md: currentMistake.question_md,
+  wrong_note: currentMistake.wrong_note,
+  standard_answers: currentMistake.standard_answers,
+  analysis_md: currentMistake.analysis_md,
+  variant_question_md: currentMistake.variant_question_md,
+  variant_answer_md: currentMistake.variant_answer_md
+})}
+
+用户的纠错要求：
+${cleanInstruction}
+
+输出要求：
+1. 若用户的修改影响了题目条件或答案，请同步更新 standard_answers、analysis_md（以及必要的 variant_question_md / variant_answer_md）。
+2. 未被要求修改的字段尽量保持原样；若 question_md 中原有 <img> 配图标签，请保留。
+3. 必须严格输出包含以下字段的 JSON：
+{
+  "subject_id": "匹配的 subject_id",
+  "knowledge_point": "知识点名称",
+  "error_reason": "从对应学科 error_reasons 中选择 1 项",
+  "difficulty": "基础 | 中等 | 拔高",
+  "question_md": "修正后的题干富文本 HTML",
+  "wrong_note": "修正后的一句话错因概括",
+  "analysis_md": "修正后的解析富文本 HTML",
+  "variant_question_md": "同类变式题富文本 HTML",
+  "variant_answer_md": "变式题参考答案富文本 HTML",
+  "standard_answers": [
+    { "label": "简短问题标签", "answer": "简明标准答案", "unit": "单位（无则空字符串）" }
+  ]
+}`;
+
+  const useVision = Boolean(imageDataUrl && String(imageDataUrl).startsWith('data:image/'));
+  const content = useVision
+    ? [
+        { type: 'text', text: prompt },
+        { type: 'image_url', image_url: { url: imageDataUrl } }
+      ]
+    : prompt;
+
+  const raw = await callOpenAICompatible({
+    apiUrl: cfg.apiUrl,
+    apiKey: cfg.apiKey,
+    model: useVision ? cfg.visionModel : cfg.textModel,
+    modelType: useVision ? 'vision' : 'text',
+    jsonMode: true,
+    maxTokens: 2400,
+    messages: [{ role: 'user', content }]
+  });
+
+  const parsed = extractJsonObject(raw);
+  const matchedSubj = (subjects || []).find((s) => s._id === parsed.subject_id || s._id === currentMistake.subject_id) || subjects?.[0];
+  return {
+    subject_id: matchedSubj?._id || currentMistake.subject_id,
+    knowledge_point: String(parsed.knowledge_point || currentMistake.knowledge_point || '综合知识点').trim(),
+    error_reason: parsed.error_reason || currentMistake.error_reason || matchedSubj?.error_reasons?.[0] || '',
+    difficulty: parsed.difficulty || currentMistake.difficulty || '中等',
+    question_md: parsed.question_md || currentMistake.question_md || '',
+    wrong_note: parsed.wrong_note ?? currentMistake.wrong_note ?? '',
+    analysis_md: parsed.analysis_md ?? currentMistake.analysis_md ?? '',
+    variant_question_md: parsed.variant_question_md ?? currentMistake.variant_question_md ?? '',
+    variant_answer_md: parsed.variant_answer_md ?? currentMistake.variant_answer_md ?? '',
+    standard_answers: Array.isArray(parsed.standard_answers)
+      ? parsed.standard_answers
+          .map((a, idx) => ({
+            label: String(a?.label || `第 ${idx + 1} 问`).trim(),
+            answer: String(a?.answer ?? '').trim(),
+            unit: String(a?.unit || '').trim()
+          }))
+          .filter((a) => a.answer)
+      : (currentMistake.standard_answers || [])
+  };
+}
+
 /**
  * 从已有错题题干与解析中提取简明标准答案，用于详情页互动自测判分
  */

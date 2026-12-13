@@ -225,7 +225,7 @@ class MistakeStore {
     return next;
   }
 
-  async sendEpsonPrint({ title, attachmentBase64, filename, mimeType, printerEmail, textBody } = {}) {
+  async sendEpsonPrint({ title, attachmentBase64, attachments, filename, mimeType, printerEmail, textBody } = {}) {
     const base = this.syncConfig.fcUrl ? this.syncConfig.fcUrl.replace(/\/+$/, '') : '';
     const headers = { 'Content-Type': 'application/json' };
     if (this.syncConfig.token) {
@@ -238,6 +238,7 @@ class MistakeStore {
       body: JSON.stringify({
         title,
         attachmentBase64,
+        attachments,
         filename,
         mimeType,
         printerEmail: printerEmail || this.getPrintConfig().printerEmail,
