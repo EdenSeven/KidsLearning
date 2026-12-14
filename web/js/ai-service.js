@@ -429,7 +429,7 @@ ${JSON.stringify(candidateChapters)}
   };
 }
 
-export async function refineMistakeWithAi({ currentMistake, instruction, imageDataUrl = '', child, subjects }) {
+export async function refineMistakeWithAi({ currentMistake, instruction, imageDataUrl = '', child, subjects, syncVariant = true }) {
   const cleanInstruction = String(instruction || '').trim();
   if (!cleanInstruction) {
     throw new Error('请先输入纠错要求');
@@ -437,9 +437,20 @@ export async function refineMistakeWithAi({ currentMistake, instruction, imageDa
   const cfg = store.getAiConfig();
   if (cfg.mode !== 'api' && cfg.mode !== 'server') {
     await delay(800);
+    const noteSuffix = `已按要求「${cleanInstruction}」重新分析`;
     return {
       ...currentMistake,
-      wrong_note: currentMistake.wrong_note || `已按要求「${cleanInstruction}」微调`
+      wrong_note: currentMistake.wrong_note || noteSuffix,
+      analysis_md: `${currentMistake.analysis_md || ''}<p><strong>【AI 纠错补充】</strong>${noteSuffix}，请结合题目条件核对关键步骤与标准答案。</p>`,
+      ...(syncVariant
+        ? {
+            variant_question_md: currentMistake.variant_question_md || '<p>【巩固变式】请根据修正后的题型条件独立完成同类练习。</p>',
+            variant_answer_md: currentMistake.variant_answer_md || '<p>【变式解答】先提取已知量并列出等量关系，再分步计算检验。</p>'
+          }
+        : {
+            variant_question_md: currentMistake.variant_question_md || '',
+            variant_answer_md: currentMistake.variant_answer_md || ''
+          })
     };
   }
 
@@ -449,7 +460,11 @@ export async function refineMistakeWithAi({ currentMistake, instruction, imageDa
     error_reasons: s.error_reasons
   }));
 
-  const prompt = `你是一位资深中国中小学教师。用户刚录入一道错题，发现识别或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、解析、标准答案与变式题，返回完整 JSON 对象（不要输出多余解释）。
+  const variantRule = syncVariant
+    ? '1. 若用户的修改影响了题目条件或答案，请同步更新 standard_answers、analysis_md，并重新生成贴合修正后题意的 variant_question_md / variant_answer_md。'
+    : '1. 若用户的修改影响了题目条件或答案，请同步更新 standard_answers 与 analysis_md；本次无需重新生成变式题，variant_question_md 与 variant_answer_md 请原样保留或留空。';
+
+  const prompt = `你是一位资深中国中小学教师。用户对一道错题发现识别、错因或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、错因、解析、标准答案，返回完整 JSON 对象（不要输出多余解释）。
 
 学生档案：${child?.current_grade || ''}${child?.current_semester || ''}
 候选学科与错因字典：
@@ -465,15 +480,19 @@ ${JSON.stringify({
   wrong_note: currentMistake.wrong_note,
   standard_answers: currentMistake.standard_answers,
   analysis_md: currentMistake.analysis_md,
-  variant_question_md: currentMistake.variant_question_md,
-  variant_answer_md: currentMistake.variant_answer_md
+  ...(syncVariant
+    ? {
+        variant_question_md: currentMistake.variant_question_md,
+        variant_answer_md: currentMistake.variant_answer_md
+      }
+    : {})
 })}
 
 用户的纠错要求：
 ${cleanInstruction}
 
 输出要求：
-1. 若用户的修改影响了题目条件或答案，请同步更新 standard_answers、analysis_md（以及必要的 variant_question_md / variant_answer_md）。
+${variantRule}
 2. 未被要求修改的字段尽量保持原样；若 question_md 中原有 <img> 配图标签，请保留。
 3. 必须严格输出包含以下字段的 JSON：
 {
@@ -484,8 +503,7 @@ ${cleanInstruction}
   "question_md": "修正后的题干富文本 HTML",
   "wrong_note": "修正后的一句话错因概括",
   "analysis_md": "修正后的解析富文本 HTML",
-  "variant_question_md": "同类变式题富文本 HTML",
-  "variant_answer_md": "变式题参考答案富文本 HTML",
+  ${syncVariant ? '"variant_question_md": "同类变式题富文本 HTML",\n  "variant_answer_md": "变式题参考答案富文本 HTML",' : ''}
   "standard_answers": [
     { "label": "简短问题标签", "answer": "简明标准答案", "unit": "单位（无则空字符串）" }
   ]

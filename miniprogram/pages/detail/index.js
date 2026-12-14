@@ -19,6 +19,42 @@ const TUTOR_CHIPS = [
   { mode: 'step_by_step', label: '分步引导' }
 ];
 
+function formatStandardAnswers(list) {
+  if (!Array.isArray(list) || list.length === 0) return '';
+  return list
+    .map((item) => {
+      const ans = String((item && item.answer) || '').trim();
+      if (!ans) return '';
+      const unit = String((item && item.unit) || '').trim();
+      const label = String((item && item.label) || '').trim();
+      const val = unit && !ans.endsWith(unit) ? `${ans} ${unit}` : ans;
+      return label && list.length > 1 ? `${label}: ${val}` : val;
+    })
+    .filter(Boolean)
+    .join('; ');
+}
+
+function parseStandardAnswers(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return [];
+  return str
+    .split(/[;；\n]+/)
+    .map((seg, idx) => {
+      const s = seg.trim();
+      if (!s) return null;
+      const colonIdx = s.search(/[:：]/);
+      if (colonIdx > 0 && colonIdx < 16) {
+        return {
+          label: s.slice(0, colonIdx).trim(),
+          answer: s.slice(colonIdx + 1).trim(),
+          unit: ''
+        };
+      }
+      return { label: `第 ${idx + 1} 问`, answer: s, unit: '' };
+    })
+    .filter((item) => item && item.answer);
+}
+
 Page({
   data: {
     loading: true,
@@ -37,7 +73,24 @@ Page({
     tutorMessages: [],
 
     exportingSticker: false,
-    stickerImagePath: ''
+    stickerImagePath: '',
+
+    showEditModal: false,
+    editForm: {
+      knowledge_point: '',
+      error_reason: '',
+      wrong_note: '',
+      question_md: '',
+      analysis_md: '',
+      standard_answers_text: ''
+    },
+
+    showReanalyzeModal: false,
+    reanalyzeInstruction: '',
+    reanalyzeSyncVariant: false,
+    reanalyzeLoading: false,
+    reanalyzePreview: null,
+    reanalyzeSource: null
   },
 
   onLoad(options) {
@@ -375,5 +428,162 @@ Page({
         }
       }
     });
+  },
+
+  onStopPropagation() {},
+
+  onOpenEditModal() {
+    const m = this.data.mistake;
+    if (!m) return;
+    this.setData({
+      showEditModal: true,
+      editForm: {
+        knowledge_point: m.knowledge_point || '',
+        error_reason: m.error_reason || '',
+        wrong_note: m.wrong_note || '',
+        question_md: m.question_md || '',
+        analysis_md: m.analysis_md || '',
+        standard_answers_text: formatStandardAnswers(m.standard_answers)
+      }
+    });
+  },
+
+  onCloseEditModal() {
+    this.setData({ showEditModal: false });
+  },
+
+  onEditFieldInput(e) {
+    const field = e.currentTarget.dataset.field;
+    if (!field) return;
+    this.setData({ [`editForm.${field}`]: e.detail.value });
+  },
+
+  async onSaveEditModal() {
+    const m = this.data.mistake;
+    if (!m) return;
+    const f = this.data.editForm;
+    const patch = {
+      knowledge_point: String(f.knowledge_point || '').trim() || '综合知识点',
+      error_reason: String(f.error_reason || '').trim(),
+      wrong_note: String(f.wrong_note || '').trim(),
+      question_md: String(f.question_md || '').trim() || '（未填写题干）',
+      analysis_md: String(f.analysis_md || '').trim(),
+      standard_answers: parseStandardAnswers(f.standard_answers_text)
+    };
+    try {
+      await cloudStore.updateMistake(this.data.mistakeId, patch);
+      this.setData({ showEditModal: false });
+      await this.loadDetail(this.data.mistakeId);
+      wx.showToast({ title: '已保存修改', icon: 'success' });
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
+    }
+  },
+
+  onEditOpenReanalyze() {
+    const m = this.data.mistake;
+    if (!m) return;
+    const f = this.data.editForm;
+    const draft = {
+      ...m,
+      knowledge_point: String(f.knowledge_point || '').trim() || m.knowledge_point,
+      error_reason: String(f.error_reason || '').trim() || m.error_reason,
+      wrong_note: String(f.wrong_note || '').trim(),
+      question_md: String(f.question_md || '').trim() || m.question_md,
+      analysis_md: String(f.analysis_md || '').trim(),
+      standard_answers: parseStandardAnswers(f.standard_answers_text)
+    };
+    this.setData({
+      showEditModal: false,
+      showReanalyzeModal: true,
+      reanalyzeSource: draft,
+      reanalyzeInstruction: '请按修改后的题干重新分析错因、解答步骤与标准答案',
+      reanalyzeSyncVariant: false,
+      reanalyzePreview: null
+    });
+  },
+
+  onOpenReanalyzeModal() {
+    const m = this.data.mistake;
+    if (!m) return;
+    this.setData({
+      showReanalyzeModal: true,
+      reanalyzeSource: { ...m },
+      reanalyzeInstruction: '',
+      reanalyzeSyncVariant: false,
+      reanalyzePreview: null
+    });
+  },
+
+  onCloseReanalyzeModal() {
+    this.setData({ showReanalyzeModal: false });
+  },
+
+  onPickReanalyzeChip(e) {
+    const prompt = e.currentTarget.dataset.prompt || '';
+    if (!prompt) return;
+    this.setData({ reanalyzeInstruction: prompt });
+  },
+
+  onReanalyzeInput(e) {
+    this.setData({ reanalyzeInstruction: e.detail.value });
+  },
+
+  onToggleReanalyzeSyncVariant(e) {
+    this.setData({ reanalyzeSyncVariant: Boolean(e.detail.value) });
+  },
+
+  async onRunAiReanalyze() {
+    if (this.data.reanalyzeLoading) return;
+    const instruction = String(this.data.reanalyzeInstruction || '').trim();
+    if (!instruction) {
+      wx.showToast({ title: '请先输入纠错要求', icon: 'none' });
+      return;
+    }
+    const source = this.data.reanalyzeSource || this.data.mistake;
+    if (!source) return;
+
+    this.setData({ reanalyzeLoading: true, reanalyzePreview: null });
+    try {
+      const updated = await aiClient.refineMistakeWithAi({
+        currentMistake: source,
+        instruction,
+        grade: source.grade_snapshot || '',
+        semester: source.semester_snapshot || '',
+        syncVariant: this.data.reanalyzeSyncVariant
+      });
+      this.setData({ reanalyzePreview: updated });
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || 'AI 分析失败', icon: 'none' });
+    } finally {
+      this.setData({ reanalyzeLoading: false });
+    }
+  },
+
+  async onApplyAiReanalyze() {
+    const preview = this.data.reanalyzePreview;
+    if (!preview || !this.data.mistakeId) return;
+    const patch = {
+      subject_id: preview.subject_id,
+      knowledge_point: preview.knowledge_point,
+      error_reason: preview.error_reason,
+      difficulty: preview.difficulty,
+      question_md: preview.question_md,
+      wrong_note: preview.wrong_note,
+      analysis_md: preview.analysis_md,
+      standard_answers: preview.standard_answers || []
+    };
+    if (this.data.reanalyzeSyncVariant) {
+      patch.variant_question_md = preview.variant_question_md || '';
+      patch.variant_answer_md = preview.variant_answer_md || '';
+    }
+    try {
+      await cloudStore.updateMistake(this.data.mistakeId, patch);
+      this.setData({ showReanalyzeModal: false, reanalyzePreview: null });
+      await this.loadDetail(this.data.mistakeId);
+      wx.showToast({ title: '已应用并保留复习进度', icon: 'success' });
+    } catch (err) {
+      wx.showToast({ title: (err && err.message) || '保存失败', icon: 'none' });
+    }
   }
 });

@@ -797,7 +797,7 @@ ${qListText}
   };
 }
 
-async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = '', grade = '', semester = '' }) {
+async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = '', grade = '', semester = '', syncVariant = true }) {
   const cleanInstruction = String(instruction || '').trim();
   if (!cleanInstruction) {
     throw new Error('请先输入纠错要求');
@@ -810,7 +810,11 @@ async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = 
     error_reasons: s.error_reasons
   }));
 
-  const prompt = `你是一位资深中国中小学教师。用户刚录入一道错题，发现识别或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、解析与变式题，返回完整 JSON 对象（不要输出多余解释）。
+  const variantRule = syncVariant
+    ? '1. 若修改影响了题目条件或答案，请同步更新 analysis_md、standard_answers，并重新生成 variant_question_md / variant_answer_md。'
+    : '1. 若修改影响了题目条件或答案，请同步更新 analysis_md 与 standard_answers；本次无需重新生成变式题。';
+
+  const prompt = `你是一位资深中国中小学教师。用户对一道错题发现识别、错因或解析有误，请严格按照用户的【纠错要求】修改并重新校验题目、错因、解析与标准答案，返回完整 JSON 对象（不要输出多余解释）。
 
 学生档案：${grade || '四年级'}${semester || '上册'}
 候选学科与错因字典：
@@ -824,15 +828,22 @@ ${JSON.stringify({
   difficulty: currentMistake.difficulty,
   question_md: currentMistake.question_md,
   wrong_note: currentMistake.wrong_note,
+  standard_answers: currentMistake.standard_answers,
   analysis_md: currentMistake.analysis_md,
-  variant_question_md: currentMistake.variant_question_md,
-  variant_answer_md: currentMistake.variant_answer_md
+  ...(syncVariant
+    ? {
+        variant_question_md: currentMistake.variant_question_md,
+        variant_answer_md: currentMistake.variant_answer_md
+      }
+    : {})
 })}
 
 用户的纠错要求：
 ${cleanInstruction}
 
-必须严格输出包含以下字段的 JSON（纯文本，不要输出 HTML 标签）：
+输出要求：
+${variantRule}
+2. 必须严格输出包含以下字段的 JSON（纯文本，不要输出 HTML 标签）：
 {
   "subject_id": "匹配的 subject_id",
   "knowledge_point": "知识点名称",
@@ -841,8 +852,10 @@ ${cleanInstruction}
   "question_md": "修正后的纯文本题干",
   "wrong_note": "修正后的一句话错因概括",
   "analysis_md": "修正后的纯文本解析",
-  "variant_question_md": "同类变式题纯文本题干",
-  "variant_answer_md": "变式题参考答案纯文本"
+  ${syncVariant ? '"variant_question_md": "同类变式题纯文本题干",\n  "variant_answer_md": "变式题参考答案纯文本",' : ''}
+  "standard_answers": [
+    { "label": "简短问题标签", "answer": "简明标准答案", "unit": "单位（无则空字符串）" }
+  ]
 }`;
 
   const hasImg = Boolean(imageBase64);
@@ -874,8 +887,17 @@ ${cleanInstruction}
     question_md: parsed.question_md || currentMistake.question_md || '',
     wrong_note: parsed.wrong_note !== undefined ? parsed.wrong_note : (currentMistake.wrong_note || ''),
     analysis_md: parsed.analysis_md !== undefined ? parsed.analysis_md : (currentMistake.analysis_md || ''),
-    variant_question_md: parsed.variant_question_md !== undefined ? parsed.variant_question_md : (currentMistake.variant_question_md || ''),
-    variant_answer_md: parsed.variant_answer_md !== undefined ? parsed.variant_answer_md : (currentMistake.variant_answer_md || '')
+    variant_question_md: syncVariant && parsed.variant_question_md !== undefined ? parsed.variant_question_md : (currentMistake.variant_question_md || ''),
+    variant_answer_md: syncVariant && parsed.variant_answer_md !== undefined ? parsed.variant_answer_md : (currentMistake.variant_answer_md || ''),
+    standard_answers: Array.isArray(parsed.standard_answers)
+      ? parsed.standard_answers
+          .map((a, idx) => ({
+            label: String((a && a.label) || `第 ${idx + 1} 问`).trim(),
+            answer: String((a && a.answer) !== undefined ? a.answer : '').trim(),
+            unit: String((a && a.unit) || '').trim()
+          }))
+          .filter((a) => a.answer)
+      : (currentMistake.standard_answers || [])
   };
 }
 

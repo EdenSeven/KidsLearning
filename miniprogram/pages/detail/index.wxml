@@ -34,6 +34,8 @@
         >
           {{mistake.status === 'mastered' ? '移回待攻克' : '标记为已攻克'}}
         </view>
+        <view class="act-btn edit" bindtap="onOpenEditModal">编辑内容</view>
+        <view class="act-btn ai" bindtap="onOpenReanalyzeModal">✨ AI 纠错</view>
         <view class="act-btn danger" bindtap="onDeleteMistake">删除</view>
       </view>
     </view>
@@ -181,4 +183,97 @@
 
   <!-- 隐藏 2D Canvas，用于导出 58mm 热敏贴图 -->
   <canvas type="2d" id="sticker-canvas" class="hidden-canvas"></canvas>
+
+  <!-- 手动编辑错题弹窗 -->
+  <view class="modal-mask" wx:if="{{showEditModal}}" catchtap="onCloseEditModal">
+    <view class="modal-sheet" catchtap="onStopPropagation">
+      <view class="modal-head">
+        <text class="modal-title">编辑错题与解析</text>
+        <text class="modal-close" bindtap="onCloseEditModal">✕</text>
+      </view>
+      <scroll-view class="modal-body" scroll-y="true">
+        <view class="field-item">
+          <view class="field-label">知识点</view>
+          <input class="field-input" value="{{editForm.knowledge_point}}" data-field="knowledge_point" bindinput="onEditFieldInput" placeholder="如：小数乘法 / 归一问题" />
+        </view>
+        <view class="field-item">
+          <view class="field-label">错因归类</view>
+          <input class="field-input" value="{{editForm.error_reason}}" data-field="error_reason" bindinput="onEditFieldInput" placeholder="如：审题/读图失误" />
+        </view>
+        <view class="field-item">
+          <view class="field-label">当时错答记录</view>
+          <input class="field-input" value="{{editForm.wrong_note}}" data-field="wrong_note" bindinput="onEditFieldInput" placeholder="一句话概括当时为什么做错" />
+        </view>
+        <view class="field-item">
+          <view class="field-label">原题题干</view>
+          <textarea class="field-textarea" maxlength="-1" value="{{editForm.question_md}}" data-field="question_md" bindinput="onEditFieldInput" placeholder="输入或修改原题题干"></textarea>
+        </view>
+        <view class="field-item">
+          <view class="field-label">错因点拨与正确解析</view>
+          <textarea class="field-textarea tall" maxlength="-1" value="{{editForm.analysis_md}}" data-field="analysis_md" bindinput="onEditFieldInput" placeholder="输入或修改错因点拨与解答步骤"></textarea>
+        </view>
+        <view class="field-item">
+          <view class="field-label">标准答案（多小问用分号 ; 隔开）</view>
+          <input class="field-input" value="{{editForm.standard_answers_text}}" data-field="standard_answers_text" bindinput="onEditFieldInput" placeholder="如：129 下; 3 人" />
+        </view>
+      </scroll-view>
+      <view class="modal-foot split">
+        <view class="m-btn ai-outline" bindtap="onEditOpenReanalyze">✨ AI 重新分析</view>
+        <view class="modal-foot-right">
+          <view class="m-btn cancel" bindtap="onCloseEditModal">取消</view>
+          <view class="m-btn confirm" bindtap="onSaveEditModal">保存修改</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- AI 纠错与重新分析弹窗 -->
+  <view class="modal-mask" wx:if="{{showReanalyzeModal}}" catchtap="onCloseReanalyzeModal">
+    <view class="modal-sheet" catchtap="onStopPropagation">
+      <view class="modal-head">
+        <text class="modal-title">AI 纠错与重新分析</text>
+        <text class="modal-close" bindtap="onCloseReanalyzeModal">✕</text>
+      </view>
+      <scroll-view class="modal-body" scroll-y="true">
+        <view class="reanalyze-tip">说明哪里有误，AI 将重新校验题干、错因与解答，并完整保留原复习次数与掌握度。</view>
+        <view class="chip-row">
+          <view class="tutor-chip" data-prompt="请按当前题干重新分析错因、解题步骤与标准答案" bindtap="onPickReanalyzeChip">按当前题干重析</view>
+          <view class="tutor-chip" data-prompt="当前解析或答案有误，请重新计算核对并给出正确步骤" bindtap="onPickReanalyzeChip">核对解析与答案</view>
+          <view class="tutor-chip" data-prompt="请重新提炼知识点与错因归类，并补充简明标准答案" bindtap="onPickReanalyzeChip">重判错因与答案</view>
+        </view>
+        <view class="field-item">
+          <view class="field-label">纠错要求</view>
+          <textarea class="field-textarea" maxlength="-1" value="{{reanalyzeInstruction}}" bindinput="onReanalyzeInput" placeholder="例如：第 2 问应该是 130 下及以上，请重新统计并更新解析"></textarea>
+        </view>
+        <view class="switch-row">
+          <text class="switch-label">同步重新生成「举一反三」变式题</text>
+          <switch checked="{{reanalyzeSyncVariant}}" color="#007AFF" bindchange="onToggleReanalyzeSyncVariant" />
+        </view>
+        <view class="m-btn confirm full {{reanalyzeLoading ? 'disabled' : ''}}" bindtap="onRunAiReanalyze">
+          {{reanalyzeLoading ? 'AI 正在重新分析...' : '✨ 开始 AI 分析'}}
+        </view>
+
+        <view class="reanalyze-preview" wx:if="{{reanalyzePreview}}">
+          <view class="preview-badge">分析完成 · 预览更新内容</view>
+          <view class="preview-meta">知识点：{{reanalyzePreview.knowledge_point}} · 错因：{{reanalyzePreview.error_reason}}</view>
+          <view class="preview-block">
+            <view class="preview-label">题干</view>
+            <text class="preview-text">{{reanalyzePreview.question_md}}</text>
+          </view>
+          <view class="preview-block">
+            <view class="preview-label">错因点拨与正确解析</view>
+            <text class="preview-text">{{reanalyzePreview.analysis_md}}</text>
+          </view>
+          <view class="preview-block" wx:if="{{reanalyzeSyncVariant && reanalyzePreview.variant_question_md}}">
+            <view class="preview-label">同步更新的举一反三</view>
+            <text class="preview-text">{{reanalyzePreview.variant_question_md}}</text>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="modal-foot">
+        <view class="m-btn cancel" bindtap="onCloseReanalyzeModal">取消</view>
+        <view class="m-btn confirm {{!reanalyzePreview ? 'disabled' : ''}}" bindtap="onApplyAiReanalyze">应用并保存</view>
+      </view>
+    </view>
+  </view>
 </view>

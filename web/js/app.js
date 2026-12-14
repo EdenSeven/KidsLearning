@@ -3183,8 +3183,38 @@ function openEditMistakeDialog() {
   const editStdInput = document.getElementById('edit-standard-answers');
   if (editStdInput) editStdInput.value = formatStandardAnswersInput(m.standard_answers);
   editEditors.question.setValue(m.question_md || '');
+  editEditors.analysis.setValue(m.analysis_md || '');
 
   document.getElementById('dialog-edit-mistake').showModal();
+}
+
+let reanalyzeDraftResult = null;
+let reanalyzeSourceMistake = null;
+
+function openAiReanalyzeDialog(draftOverride = null) {
+  const m = store.getMistakeById(state.currentDetailId);
+  if (!m) return;
+  reanalyzeSourceMistake = draftOverride ? { ...m, ...draftOverride } : { ...m };
+  reanalyzeDraftResult = null;
+
+  const instrEl = document.getElementById('reanalyze-instruction');
+  const syncVarEl = document.getElementById('reanalyze-sync-variant');
+  const statusEl = document.getElementById('reanalyze-status-text');
+  const previewBox = document.getElementById('reanalyze-preview-box');
+  const applyBtn = document.getElementById('btn-apply-ai-reanalyze');
+  const runBtn = document.getElementById('btn-run-ai-reanalyze');
+
+  if (instrEl) instrEl.value = draftOverride ? '请按修改后的题干重新分析错因、解答步骤与标准答案' : '';
+  if (syncVarEl) syncVarEl.checked = false;
+  if (statusEl) statusEl.textContent = '';
+  if (previewBox) previewBox.hidden = true;
+  if (applyBtn) applyBtn.disabled = true;
+  if (runBtn) {
+    runBtn.disabled = false;
+    runBtn.textContent = '✨ 开始 AI 分析';
+  }
+
+  document.getElementById('dialog-ai-reanalyze').showModal();
 }
 
 // ==================== A4 错题卷 / 诊断报告打印预览 ====================
@@ -3677,7 +3707,8 @@ function bindEvents() {
   document.getElementById('review-question-editor').addEventListener('input', updateReviewCharCount);
 
   editEditors = {
-    question: createRichEditor({ hostEl: document.getElementById('edit-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 210 })
+    question: createRichEditor({ hostEl: document.getElementById('edit-question-editor'), placeholder: '输入或修改原题题干...', minHeight: 200 }),
+    analysis: createRichEditor({ hostEl: document.getElementById('edit-analysis-editor'), placeholder: '输入或修改错因点拨与正确解答...', minHeight: 200 })
   };
 
   // 公式 & 函数图录入弹窗
@@ -4599,6 +4630,138 @@ function bindEvents() {
     detailMoreBtn.setAttribute('aria-expanded', 'false');
     openEditMistakeDialog();
   });
+  document.getElementById('btn-ai-reanalyze-mistake')?.addEventListener('click', () => {
+    openAiReanalyzeDialog();
+  });
+  document.getElementById('btn-edit-open-ai-reanalyze')?.addEventListener('click', () => {
+    const draftOverride = {
+      subject_id: document.getElementById('edit-subject-select').value,
+      knowledge_point: document.getElementById('edit-kp-input').value.trim(),
+      difficulty: document.getElementById('edit-difficulty-select').value,
+      error_reason: document.getElementById('edit-reason-select').value,
+      wrong_note: document.getElementById('edit-wrong-note').value.trim(),
+      standard_answers: parseStandardAnswersInput(document.getElementById('edit-standard-answers')?.value || ''),
+      question_md: editEditors.question.getValue() || '',
+      analysis_md: editEditors.analysis.getValue() || ''
+    };
+    document.getElementById('dialog-edit-mistake').close();
+    openAiReanalyzeDialog(draftOverride);
+  });
+  document.getElementById('reanalyze-quick-chips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-prompt]');
+    if (!chip) return;
+    const instrEl = document.getElementById('reanalyze-instruction');
+    if (instrEl) {
+      instrEl.value = chip.dataset.prompt || '';
+      instrEl.focus();
+    }
+  });
+  document.getElementById('btn-run-ai-reanalyze')?.addEventListener('click', async () => {
+    const instrEl = document.getElementById('reanalyze-instruction');
+    const syncVarEl = document.getElementById('reanalyze-sync-variant');
+    const statusEl = document.getElementById('reanalyze-status-text');
+    const previewBox = document.getElementById('reanalyze-preview-box');
+    const applyBtn = document.getElementById('btn-apply-ai-reanalyze');
+    const runBtn = document.getElementById('btn-run-ai-reanalyze');
+    const instruction = instrEl?.value.trim() || '';
+    if (!instruction) {
+      if (statusEl) statusEl.textContent = '请先输入纠错要求或点击上方快捷指令';
+      instrEl?.focus();
+      return;
+    }
+    if (!reanalyzeSourceMistake) return;
+
+    const syncVariant = Boolean(syncVarEl?.checked);
+    const child = store.getChildById(reanalyzeSourceMistake.child_id) || getActiveChild();
+    runBtn.disabled = true;
+    runBtn.textContent = 'AI 分析中...';
+    if (applyBtn) applyBtn.disabled = true;
+    if (statusEl) statusEl.textContent = '正在重新分析题目、错因与解答...';
+    if (previewBox) previewBox.hidden = true;
+
+    try {
+      const updated = await refineMistakeWithAi({
+        currentMistake: reanalyzeSourceMistake,
+        instruction,
+        child,
+        subjects: store.getSubjects(),
+        syncVariant
+      });
+      // 若原题干含有补裁配图且 AI 未返回，保留原图
+      let nextQ = updated.question_md || reanalyzeSourceMistake.question_md || '';
+      const figMatch = String(reanalyzeSourceMistake.question_md || '').match(/<p><img[^>]*class="question-figure-img"[^>]*><\/p>/i);
+      if (figMatch && !/question-figure-img/i.test(nextQ)) {
+        nextQ += figMatch[0];
+      }
+      updated.question_md = nextQ;
+      reanalyzeDraftResult = { updated, syncVariant };
+
+      const subjName = store.getSubjectById(updated.subject_id)?.name || '未分类';
+      const stdText = formatStandardAnswersInput(updated.standard_answers) || '（无）';
+      const metaEl = document.getElementById('reanalyze-preview-meta');
+      if (metaEl) {
+        metaEl.replaceChildren();
+        const items = [
+          `学科：${subjName}`,
+          `知识点：${updated.knowledge_point || '综合知识点'}`,
+          `错因归类：${updated.error_reason || '待补充'}`,
+          `难度：${updated.difficulty || '中等'}`,
+          `一句话错因：${updated.wrong_note || '（无）'}`,
+          `标准答案：${stdText}`
+        ];
+        items.forEach((txt) => {
+          const span = document.createElement('span');
+          span.className = 'reanalyze-meta-pill';
+          span.textContent = txt;
+          metaEl.appendChild(span);
+        });
+      }
+      renderRichContent(document.getElementById('reanalyze-preview-question'), updated.question_md || '');
+      renderRichContent(document.getElementById('reanalyze-preview-analysis'), updated.analysis_md || '');
+
+      const varWrap = document.getElementById('reanalyze-preview-variant-wrap');
+      if (varWrap) {
+        if (syncVariant && updated.variant_question_md) {
+          varWrap.hidden = false;
+          renderRichContent(document.getElementById('reanalyze-preview-variant'), updated.variant_question_md);
+        } else {
+          varWrap.hidden = true;
+        }
+      }
+
+      if (previewBox) previewBox.hidden = false;
+      if (applyBtn) applyBtn.disabled = false;
+      if (statusEl) statusEl.textContent = '分析完成，确认无误后点击「应用并保存」';
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `分析失败：${err?.message || '请检查模型配置'}`;
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = '✨ 重新分析';
+    }
+  });
+  document.getElementById('btn-apply-ai-reanalyze')?.addEventListener('click', () => {
+    if (!reanalyzeDraftResult || !state.currentDetailId) return;
+    const { updated, syncVariant } = reanalyzeDraftResult;
+    const patch = {
+      subject_id: updated.subject_id,
+      knowledge_point: updated.knowledge_point,
+      error_reason: updated.error_reason,
+      difficulty: updated.difficulty,
+      question_md: updated.question_md,
+      wrong_note: updated.wrong_note,
+      analysis_md: updated.analysis_md,
+      standard_answers: updated.standard_answers || []
+    };
+    if (syncVariant) {
+      patch.variant_question_md = updated.variant_question_md || '';
+      patch.variant_answer_md = updated.variant_answer_md || '';
+    }
+    store.updateMistake(state.currentDetailId, patch);
+    document.getElementById('dialog-ai-reanalyze').close();
+    openDetailDialog(state.currentDetailId);
+    renderCurrentPage();
+    showProgressToast('已应用 AI 纠错并保存（复习进度已保留）');
+  });
   document.getElementById('edit-child-select').addEventListener('change', (e) => {
     const targetChild = store.getChildById(e.target.value);
     if (!targetChild) return;
@@ -4626,7 +4789,8 @@ function bindEvents() {
       error_reason: document.getElementById('edit-reason-select').value,
       wrong_note: document.getElementById('edit-wrong-note').value.trim(),
       standard_answers: parseStandardAnswersInput(document.getElementById('edit-standard-answers')?.value || ''),
-      question_md: editEditors.question.getValue() || '<p>（未填写题干）</p>'
+      question_md: editEditors.question.getValue() || '<p>（未填写题干）</p>',
+      analysis_md: editEditors.analysis.getValue() || ''
     });
     openDetailDialog(state.currentDetailId);
     renderCurrentPage();

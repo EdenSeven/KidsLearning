@@ -44,7 +44,7 @@
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/design-system.css?v=100">
-  <link rel="stylesheet" href="./css/app.css?v=100">
+  <link rel="stylesheet" href="./css/app.css?v=101">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -806,6 +806,9 @@
               返回列表
             </button>
             <div class="detail-topbar-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-reanalyze-mistake">
+                ✨ AI 纠错
+              </button>
               <button type="button" class="btn btn-secondary btn-sm btn-focus-toggle" id="btn-toggle-focus" aria-pressed="false">
                 🎯 专注重做模式
               </button>
@@ -1036,10 +1039,73 @@
             <input type="text" id="edit-standard-answers" class="text-input" placeholder="如：8 或 平均成绩: 129 下; 130及以上人数: 3 人">
           </label>
         </div>
+        <div class="form-field">
+          <span>错因点拨与正确解答（支持公式、函数图与插图）</span>
+          <div id="edit-analysis-editor"></div>
+        </div>
+      </div>
+      <footer class="dialog-footer dialog-footer-split">
+        <button type="button" id="btn-edit-open-ai-reanalyze" class="btn btn-secondary">✨ AI 重新分析</button>
+        <div class="dialog-footer-actions">
+          <button type="submit" value="cancel" class="btn btn-secondary">取消</button>
+          <button type="submit" value="save" class="btn btn-primary" autofocus>保存修改</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ==================== 弹窗 2.5: 已保存错题 AI 纠错 / 重新分析 ==================== -->
+  <dialog id="dialog-ai-reanalyze" class="modal-dialog modal-md" closedby="any" aria-labelledby="reanalyze-dialog-title">
+    <form method="dialog" id="form-ai-reanalyze" class="dialog-shell">
+      <header class="dialog-header">
+        <h1 id="reanalyze-dialog-title" class="dialog-title">AI 纠错与重新分析</h1>
+        <button type="button" class="icon-close-btn" data-close-dialog="dialog-ai-reanalyze" aria-label="关闭">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </header>
+      <div class="dialog-body edit-form-body">
+        <p class="reanalyze-intro">
+          说明哪里需要修正（如题干条件有误、解析算错了、或需要重判错因），AI 将重新校验题目、错因与解答。<strong>原复习次数与掌握度会被完整保留。</strong>
+        </p>
+        <div class="reanalyze-chip-row" id="reanalyze-quick-chips">
+          <button type="button" class="reanalyze-chip" data-prompt="请按当前题干重新分析错因、解题步骤与标准答案">按当前题干重新分析</button>
+          <button type="button" class="reanalyze-chip" data-prompt="当前解析或答案有误，请重新计算核对并给出清晰的分步解答">重新核对解析与答案</button>
+          <button type="button" class="reanalyze-chip" data-prompt="请重新提炼知识点与错因归类，并补充简明标准答案">重析错因并补全标准答案</button>
+        </div>
+        <label class="form-field">
+          <span>纠错要求</span>
+          <textarea id="reanalyze-instruction" class="text-input reanalyze-textarea" rows="3" placeholder="例如：第 2 问应该是 130 下及以上，请重新统计人数并更新解析和标准答案"></textarea>
+        </label>
+        <label class="reanalyze-checkbox-row">
+          <input type="checkbox" id="reanalyze-sync-variant">
+          <span>同步重新生成「举一反三」变式题（不勾选则保留现有变式题）</span>
+        </label>
+        <div class="reanalyze-action-row">
+          <button type="button" id="btn-run-ai-reanalyze" class="btn btn-primary">✨ 开始 AI 分析</button>
+          <span class="reanalyze-status" id="reanalyze-status-text"></span>
+        </div>
+        <div id="reanalyze-preview-box" class="reanalyze-preview-box" hidden>
+          <div class="reanalyze-preview-header">
+            <span class="reanalyze-preview-badge">分析完成 · 预览更新内容</span>
+          </div>
+          <div class="reanalyze-preview-meta" id="reanalyze-preview-meta"></div>
+          <div class="reanalyze-preview-section">
+            <div class="reanalyze-preview-label">题干</div>
+            <div class="reanalyze-preview-html rich-content" id="reanalyze-preview-question"></div>
+          </div>
+          <div class="reanalyze-preview-section">
+            <div class="reanalyze-preview-label">错因点拨与正确解答</div>
+            <div class="reanalyze-preview-html rich-content" id="reanalyze-preview-analysis"></div>
+          </div>
+          <div class="reanalyze-preview-section" id="reanalyze-preview-variant-wrap" hidden>
+            <div class="reanalyze-preview-label">同步更新的举一反三变式题</div>
+            <div class="reanalyze-preview-html rich-content" id="reanalyze-preview-variant"></div>
+          </div>
+        </div>
       </div>
       <footer class="dialog-footer">
-        <button type="submit" value="cancel" class="btn btn-secondary">取消</button>
-        <button type="submit" value="save" class="btn btn-primary" autofocus>保存修改</button>
+        <button type="button" class="btn btn-secondary" data-close-dialog="dialog-ai-reanalyze">取消</button>
+        <button type="button" id="btn-apply-ai-reanalyze" class="btn btn-primary" disabled>应用并保存</button>
       </footer>
     </form>
   </dialog>
@@ -1317,6 +1383,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=100"></script>
+  <script type="module" src="./js/app.js?v=101"></script>
 </body>
 </html>

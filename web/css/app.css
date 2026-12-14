@@ -6591,3 +6591,132 @@ body.is-user-role #btn-goto-ai-config {
 .ai-cors-note strong {
   color: var(--text-main);
 }
+
+/* 错题编辑弹窗拆分底部 & AI 纠错重新分析弹窗 */
+.dialog-footer-split {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dialog-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reanalyze-intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.reanalyze-intro strong {
+  color: var(--accent);
+}
+
+.reanalyze-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reanalyze-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.reanalyze-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
+}
+
+.reanalyze-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.55;
+}
+
+.reanalyze-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.reanalyze-action-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.reanalyze-status {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.reanalyze-preview-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reanalyze-preview-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.reanalyze-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reanalyze-meta-pill {
+  font-size: 12px;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+
+.reanalyze-preview-section {
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+}
+
+.reanalyze-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.reanalyze-preview-html {
+  font-size: 13.5px;
+  line-height: 1.65;
+  max-height: 180px;
+  overflow-y: auto;
+}
