@@ -43,7 +43,8 @@
   <link rel="shortcut icon" href="./assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/app.css?v=93">
+  <link rel="stylesheet" href="./css/design-system.css?v=99">
+  <link rel="stylesheet" href="./css/app.css?v=99">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -316,11 +317,32 @@
             </div>
           </header>
 
+          <div class="capture-stepper" id="capture-stepper" aria-label="录题步骤">
+            <div class="capture-step-pill is-active" data-step="pick">
+              <span class="capture-step-num">1</span>
+              <span>选图 / 拍照</span>
+            </div>
+            <div class="capture-step-pill" data-step="crop">
+              <span class="capture-step-num">2</span>
+              <span>框选题目</span>
+            </div>
+            <div class="capture-step-pill" data-step="review">
+              <span class="capture-step-num">3</span>
+              <span>核对入库</span>
+            </div>
+          </div>
+
           <!-- 态 1: 选图 / 拍图 -->
           <div class="card card-hero capture-dropzone" id="capture-stage-pick">
             <div class="capture-drop-head">
               <div class="capture-drop-icon" id="capture-theme-mascot" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                <svg class="capture-mascot-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="8" y="20" width="64" height="48" rx="16" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="3"/>
+                  <path d="M26 20l4-8h20l4 8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="40" cy="44" r="13" fill="#fff" stroke="currentColor" stroke-width="3"/>
+                  <circle cx="40" cy="44" r="6" fill="currentColor"/>
+                  <circle cx="59" cy="31" r="3" fill="#F59E0B"/>
+                </svg>
               </div>
               <p class="capture-drop-title">拍照、选图或直接拖入试卷截图</p>
               <p class="capture-drop-sub">选图后可手动框选识别区域，避免整页干扰</p>
@@ -552,6 +574,14 @@
             <span id="footprint-streak-pill" class="footprint-streak-pill"></span>
           </div>
           <div id="reports-footprint-body" class="footprint-body"></div>
+        </section>
+
+        <section id="reports-medals-card" class="card medals-card" aria-labelledby="medals-title">
+          <div class="card-head">
+            <h2 id="medals-title">🏆 成长勋章墙</h2>
+            <span id="reports-medals-count" class="analytics-inline-stats"></span>
+          </div>
+          <div id="reports-medals-grid" class="medals-grid"></div>
         </section>
 
         <div class="reports-bento-grid">
@@ -1135,7 +1165,7 @@
         <p id="confirm-dialog-message" class="confirm-msg">确定要执行此操作吗？</p>
       </div>
       <footer class="dialog-footer">
-        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>取消</button>
+        <button type="submit" value="cancel" class="btn btn-secondary" id="confirm-cancel-btn" autofocus>取消</button>
         <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok-btn">确认删除</button>
       </footer>
     </form>
@@ -1287,6 +1317,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=98"></script>
+  <script type="module" src="./js/app.js?v=99"></script>
 </body>
 </html>

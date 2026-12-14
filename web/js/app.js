@@ -171,13 +171,15 @@ function initDialogFallbacks() {
   });
 }
 
-function askConfirm({ title = '确认操作', message, okText = '确认' }) {
+function askConfirm({ title = '确认操作', message, okText = '确认', hideCancel = false, okVariant = 'danger' }) {
   const dialog = document.getElementById('dialog-confirm');
   const okBtn = document.getElementById('confirm-ok-btn');
-  const cancelBtn = dialog.querySelector('button[value="cancel"]');
+  const cancelBtn = document.getElementById('confirm-cancel-btn') || dialog.querySelector('button[value="cancel"]');
   document.getElementById('confirm-dialog-title').textContent = title;
   document.getElementById('confirm-dialog-message').textContent = message;
   okBtn.textContent = okText;
+  okBtn.className = `btn btn-${okVariant}`;
+  if (cancelBtn) cancelBtn.hidden = hideCancel;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -206,6 +208,16 @@ function askConfirm({ title = '确认操作', message, okText = '确认' }) {
     dialog.addEventListener('close', onClose);
     dialog.returnValue = '';
     dialog.showModal();
+  });
+}
+
+function showNoticeDialog(message, title = '温馨提示') {
+  return askConfirm({
+    title,
+    message: String(message || ''),
+    okText: '知道了',
+    hideCancel: true,
+    okVariant: 'primary'
   });
 }
 
@@ -526,14 +538,17 @@ function renderMistakesPage() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'mistake-card-meta-quiet';
+    const subjBadge = document.createElement('span');
+    subjBadge.className = 'subj-pill-badge';
+    subjBadge.dataset.subj = m.subject_id || '';
+    subjBadge.textContent = subjectsMap.get(m.subject_id) || '综合';
     const metaParts = [
-      subjectsMap.get(m.subject_id) || '',
       m.knowledge_point || '综合知识点',
       m.error_reason || '',
       m.status === 'pending' && Number(m.correct_streak || 0) > 0 ? `巩固中 ${m.correct_streak}/2` : '',
       formatDate(m.created_at)
     ].filter(Boolean);
-    metaLine.textContent = metaParts.join(' · ');
+    metaLine.append(subjBadge, document.createTextNode(` · ${metaParts.join(' · ')}`));
 
     card.append(mainRow, metaLine);
     grid.appendChild(card);
@@ -846,6 +861,14 @@ function setCaptureStage(stage) {
   if (submitBtn && !state.isRecognizing) {
     submitBtn.textContent = state.cropDiagramMode ? '插入选中配图到题干' : '识别选中区域';
   }
+
+  const stepOrder = ['pick', 'crop', 'review'];
+  const currentIdx = stepOrder.indexOf(stage);
+  document.querySelectorAll('#capture-stepper .capture-step-pill').forEach((pill) => {
+    const idx = stepOrder.indexOf(pill.dataset.step);
+    pill.classList.toggle('is-active', idx === currentIdx);
+    pill.classList.toggle('is-done', idx >= 0 && idx < currentIdx);
+  });
 }
 
 function populateModelProfileSelect(sel) {
@@ -1498,7 +1521,7 @@ async function runAiDiagnosis() {
   });
   const pendingCount = scoped.filter((m) => m.status === 'pending').length;
   if (pendingCount === 0) {
-    alert('当前筛选条件下没有待攻克错题，无需诊断。');
+    showNoticeDialog('当前筛选条件下没有待攻克错题，无需诊断。');
     return;
   }
 
@@ -1790,6 +1813,61 @@ function renderReportsPage() {
 
     chartWrap.append(legendRow, chartCol);
     footprintBody.append(summaryCol, chartWrap);
+  }
+
+  // 1.5 成长勋章墙
+  const medalsGrid = document.getElementById('reports-medals-grid');
+  const medalsCountEl = document.getElementById('reports-medals-count');
+  if (medalsGrid) {
+    const progressAll = store.getChildProgressSummary(state.currentChildId);
+    const allChildMistakes = store.getMistakes({ childId: state.currentChildId, semesterMode: 'all', subjectId: 'all' });
+    const masteredTotal = allChildMistakes.filter((m) => m.status === 'mastered').length;
+    const consolidatingCnt = allChildMistakes.filter((m) => m.status === 'pending' && Number(m.correct_streak || 0) >= 1).length;
+    const medals = [
+      {
+        icon: '🌱',
+        title: '初露锋芒',
+        desc: '首次攻克任意 1 道错题',
+        unlocked: masteredTotal >= 1
+      },
+      {
+        icon: '🔥',
+        title: '连胜小达人',
+        desc: '已有题目进入巩固中或连对攻克',
+        unlocked: consolidatingCnt >= 1 || masteredTotal >= 2
+      },
+      {
+        icon: '📅',
+        title: '坚持小标兵',
+        desc: '累计连续练习达 3 天及以上',
+        unlocked: Number(progressAll.streakDays || 0) >= 3
+      },
+      {
+        icon: '🏆',
+        title: '错题收割机',
+        desc: '累计攻克 5 道及以上错题',
+        unlocked: masteredTotal >= 5
+      }
+    ];
+    medalsGrid.replaceChildren();
+    let unlockedCount = 0;
+    medals.forEach((md) => {
+      if (md.unlocked) unlockedCount += 1;
+      const item = document.createElement('div');
+      item.className = `medal-item ${md.unlocked ? 'is-unlocked' : 'is-locked'}`;
+      item.innerHTML = `
+        <div class="medal-icon-badge" aria-hidden="true">${md.icon}</div>
+        <div>
+          <div class="medal-info-title">${md.title}</div>
+          <div class="medal-info-desc">${md.desc}</div>
+          <span class="medal-status-tag">${md.unlocked ? '已点亮' : '待解锁'}</span>
+        </div>
+      `;
+      medalsGrid.appendChild(item);
+    });
+    if (medalsCountEl) {
+      medalsCountEl.textContent = `已点亮 ${unlockedCount} / ${medals.length} 枚`;
+    }
   }
 
   // 2. 各学科掌握进度（SVG 环形仪表）
@@ -2152,21 +2230,33 @@ function renderChildrenPage() {
 
     const top = document.createElement('div');
     top.className = 'child-manage-top';
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'child-title-group';
+    const avatar = document.createElement('span');
+    avatar.className = 'child-avatar-circle';
+    avatar.textContent = (c.name || '学').slice(0, 1);
     const titleWrap = document.createElement('div');
     titleWrap.className = 'child-manage-title';
     titleWrap.textContent = c.name;
+    titleGroup.append(avatar, titleWrap);
     const gradeTag = document.createElement('span');
     gradeTag.className = 'child-grade-tag';
     gradeTag.textContent = `${c.current_grade}${c.current_semester}${isCurrent ? ' · 当前' : ''}`;
-    top.append(titleWrap, gradeTag);
+    top.append(titleGroup, gradeTag);
 
     const tb = document.createElement('div');
     tb.className = 'child-textbooks-line';
     tb.textContent = `教材版本：数学 ${c.textbooks?.['数学'] || '-'} · 语文 ${c.textbooks?.['语文'] || '-'} · 英语 ${c.textbooks?.['英语'] || '-'}`;
 
     const statsLine = document.createElement('div');
-    statsLine.className = 'child-stats-line';
-    statsLine.textContent = `待攻克 ${pendingCnt} 道 · 已攻克 ${masteredCnt} 道`;
+    statsLine.className = 'child-stats-pills';
+    const pPill = document.createElement('span');
+    pPill.className = 'child-stat-pill';
+    pPill.textContent = `待攻克 ${pendingCnt} 道`;
+    const mPill = document.createElement('span');
+    mPill.className = 'child-stat-pill is-mastered';
+    mPill.textContent = `🏆 已攻克 ${masteredCnt} 道`;
+    statsLine.append(pPill, mPill);
 
     const actions = document.createElement('div');
     actions.className = 'child-manage-actions';
@@ -2557,7 +2647,7 @@ function renderDetailQuizBox(mistake) {
           showProgressToast('本题偏主观论述，暂不支持客观自动比对，可点「手动填写」自定义或使用 AI 辅导');
         }
       } catch (err) {
-        alert(`提取标准答案失败：${err.message}`);
+        showNoticeDialog(`提取标准答案失败：${err.message}`, '提取提示');
       } finally {
         aiBtn.disabled = false;
         aiBtn.textContent = '🤖 AI 提取答案';
@@ -2989,7 +3079,7 @@ async function handleGenerateMoreVariant(difficultyMode) {
     renderRichContent(qBox, m.variant_question_md || '暂无变式题');
     renderRichContent(aBox, m.variant_answer_md || '');
     ansDetails.hidden = !m.variant_answer_md;
-    alert(`生成变式题失败：${err.message}`);
+    showNoticeDialog(`生成变式题失败：${err.message}`, '生成提示');
   } finally {
     genBtns.forEach((b) => { b.disabled = false; });
   }
@@ -3562,7 +3652,7 @@ function bindEvents() {
     renderMistakesPage();
     const res = await syncPromise;
     if (res && res.ok === false && res.error) {
-      alert(res.error);
+      showNoticeDialog(res.error, '操作提示');
       syncGlobalChildSelects();
       renderMistakesPage();
     }
@@ -3800,7 +3890,7 @@ function bindEvents() {
       inputEl.value = '';
       showProgressToast('AI 已按纠错要求更新题目与解析，请核对后入库');
     } catch (err) {
-      alert(`AI 纠错失败：${err.message}`);
+      showNoticeDialog(`AI 批改失败：${err.message}`, '批改提示');
     } finally {
       fixBtn.disabled = false;
       fixBtn.textContent = '发送纠错';
@@ -4301,7 +4391,7 @@ function bindEvents() {
       });
       showProgressToast(`已发送到 Epson 打印机（${res.to}，共 ${attachments.length} 页），请留意打印机出纸！`);
     } catch (err) {
-      alert(`发送 Epson 打印失败：${err.message}`);
+      showNoticeDialog(`发送 Epson 打印失败：${err.message}`, '打印提示');
     } finally {
       btn.disabled = false;
       btn.textContent = '🖨️ 一键发 Epson 打印';
@@ -4340,7 +4430,7 @@ function bindEvents() {
       });
       showProgressToast(`测试页已发送至 ${res.to}，请查看打印机！`);
     } catch (err) {
-      alert(`测试发送失败：${err.message}`);
+      showNoticeDialog(`测试发送失败：${err.message}`, '打印提示');
     } finally {
       btn.disabled = false;
       btn.textContent = '发送测试页到打印机';
@@ -4498,7 +4588,7 @@ function bindEvents() {
       switchPage(state.detailReturnPage || 'mistakes');
       const res = await syncPromise;
       if (res && res.ok === false && res.error) {
-        alert(res.error);
+        showNoticeDialog(res.error, '操作提示');
         renderCurrentPage();
       }
     }
@@ -4647,7 +4737,7 @@ function bindEvents() {
     const input = document.getElementById('input-new-subject');
     const created = store.addSubject(input.value);
     if (!created) {
-      alert('学科名称不能为空或与现有学科重复。');
+      showNoticeDialog('学科名称不能为空或与现有学科重复。');
       return;
     }
     input.value = '';
@@ -4660,7 +4750,7 @@ function bindEvents() {
     const nextName = prompt('请输入新的学科名称：', active.name);
     if (nextName === null) return;
     if (!store.renameSubject(active._id, nextName)) {
-      alert('名称不能为空或与其他学科重名。');
+      showNoticeDialog('名称不能为空或与其他学科重名。');
       return;
     }
     renderManageKpAndReasons();
@@ -4676,7 +4766,7 @@ function bindEvents() {
     if (!ok) return;
     const res = store.deleteSubject(active._id);
     if (!res.ok) {
-      alert(res.reason);
+      showNoticeDialog(res.reason);
       return;
     }
     state.manageSubjectId = store.getSubjects()[0]?._id || '';
@@ -4716,29 +4806,29 @@ function bindEvents() {
       const res = await store.pullFromCloud();
       if (res.ok) {
         renderCurrentPage();
-        alert('云端同步连接成功，已同步最新数据。');
+        showNoticeDialog('云端同步连接成功，已同步最新数据。', '连接成功');
       } else {
-        alert(`连接提示：${res.error || '请检查接口地址与口令是否正确'}`);
+        showNoticeDialog(`连接提示：${res.error || '请检查接口地址与口令是否正确'}`, '连接提示');
       }
     } catch (err) {
-      alert(`口令校验失败：${err.message}`);
+      showNoticeDialog(`口令校验失败：${err.message}`, '连接提示');
     }
   });
   document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
     const res = await store.pullFromCloud();
     if (res.ok) {
       renderCurrentPage();
-      alert('已从云端拉取最新数据。');
+      showNoticeDialog('已从云端拉取最新数据。', '同步完成');
     } else {
-      alert(res.error || '拉取失败，请检查云端连接或登录状态。');
+      showNoticeDialog(res.error || '拉取失败，请检查云端连接或登录状态。', '同步提示');
     }
   });
   document.getElementById('btn-sync-push')?.addEventListener('click', async () => {
     const res = await store.pushToCloud({ force: true });
     if (res.ok) {
-      alert('已推送本机数据到云端。');
+      showNoticeDialog('已推送本机数据到云端。', '同步完成');
     } else {
-      alert(res.error || '推送失败，请检查云端连接或权限。');
+      showNoticeDialog(res.error || '推送失败，请检查云端连接或权限。', '同步提示');
     }
   });
   document.getElementById('form-family-unlock')?.addEventListener('submit', async (e) => {
@@ -4807,9 +4897,9 @@ function bindEvents() {
       const text = await file.text();
       store.importAll(text);
       renderCurrentPage();
-      alert('数据导入恢复成功。');
+      showNoticeDialog('数据导入恢复成功。', '导入完成');
     } catch (err) {
-      alert(`导入失败：${err.message}`);
+      showNoticeDialog(`导入失败：${err.message}`, '导入提示');
     }
     e.target.value = '';
   });

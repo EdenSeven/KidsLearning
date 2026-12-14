@@ -1,0 +1,392 @@
+/* ==========================================================================
+   知错智学 · 统一 Design System（亲和活泼亲子风 · 零构建原生层）
+   兼容 light / warm / mint / dark 四套主题变量
+   ========================================================================== */
+
+:root {
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --subj-math: #2563eb;
+  --subj-math-soft: rgba(37, 99, 235, 0.11);
+  --subj-chinese: #ea580c;
+  --subj-chinese-soft: rgba(234, 88, 12, 0.11);
+  --subj-english: #7c3aed;
+  --subj-english-soft: rgba(124, 58, 237, 0.11);
+  --subj-science: #059669;
+  --subj-science-soft: rgba(5, 150, 105, 0.11);
+}
+
+[data-theme="dark"] {
+  --subj-math: #60a5fa;
+  --subj-math-soft: rgba(96, 165, 250, 0.16);
+  --subj-chinese: #fb923c;
+  --subj-chinese-soft: rgba(251, 146, 60, 0.16);
+  --subj-english: #a78bfa;
+  --subj-english-soft: rgba(167, 139, 250, 0.16);
+  --subj-science: #34d399;
+  --subj-science-soft: rgba(52, 211, 153, 0.16);
+}
+
+/* ==================== 1. 统一按钮与触感微动效 ==================== */
+.btn {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.18s ease,
+              background-color 0.18s ease,
+              border-color 0.18s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-primary {
+  box-shadow: 0 4px 12px -3px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 16px -3px color-mix(in srgb, var(--accent) 52%, transparent);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  border-radius: var(--radius-sm);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ==================== 2. 统一表单输入框与聚焦光晕 ==================== */
+.text-input,
+.select-input {
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.text-input:focus,
+.select-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ==================== 3. 统一弹窗质感与入场动画 ==================== */
+dialog.modal-dialog {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 56px -12px rgba(15, 23, 42, 0.24);
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.modal-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+@starting-style {
+  dialog.modal-dialog[open] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+.dialog-header {
+  position: relative;
+}
+
+.dialog-header::before {
+  content: "";
+  position: absolute;
+  left: 20px;
+  top: 0;
+  width: 44px;
+  height: 3.5px;
+  border-radius: 0 0 4px 4px;
+  background: var(--accent);
+}
+
+.confirm-msg {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--text-main);
+  margin: 4px 0;
+}
+
+/* ==================== 4. 拍错题 3 步可视进度条与插画上传区 ==================== */
+.capture-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.capture-step-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.2s ease;
+}
+
+.capture-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.capture-step-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.capture-step-pill.is-active .capture-step-num {
+  background: var(--accent);
+  color: #fff;
+}
+
+.capture-step-pill.is-done {
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #059669;
+}
+
+[data-theme="dark"] .capture-step-pill.is-done {
+  color: #34d399;
+}
+
+.capture-step-pill.is-done .capture-step-num {
+  background: #10b981;
+  color: #fff;
+}
+
+.capture-dropzone {
+  border: 2px dashed color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--bg-card) 0%, color-mix(in srgb, var(--accent-soft) 45%, var(--bg-card)) 100%);
+}
+
+.capture-mascot-svg {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 10px;
+}
+
+/* ==================== 5. 学情报表：成长勋章墙 ==================== */
+.medals-card {
+  margin-bottom: 18px;
+}
+
+.medals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.medal-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.medal-item.is-unlocked {
+  background: var(--bg-card);
+  border-color: rgba(245, 158, 11, 0.45);
+  box-shadow: 0 6px 18px -8px rgba(245, 158, 11, 0.35);
+}
+
+.medal-item.is-unlocked:hover {
+  transform: translateY(-2px);
+}
+
+.medal-item.is-locked {
+  opacity: 0.65;
+  filter: grayscale(0.45);
+}
+
+.medal-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.medal-item.is-locked .medal-icon-badge {
+  background: var(--bg-subtle);
+}
+
+.medal-info-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.medal-info-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.medal-status-tag {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+[data-theme="dark"] .medal-status-tag {
+  color: #fbbf24;
+}
+
+/* ==================== 6. 孩子管理：成长档案卡 ==================== */
+.child-manage-card {
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--border);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.child-manage-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.12);
+}
+
+.child-manage-card.is-current {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--bg-card) 0%, color-mix(in srgb, var(--accent-soft) 35%, var(--bg-card)) 100%);
+}
+
+.child-avatar-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent) 0%, #3b82f6 100%);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px -2px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.child-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.child-stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.child-stat-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.child-stat-pill.is-mastered {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+[data-theme="dark"] .child-stat-pill.is-mastered {
+  color: #34d399;
+}
+
+/* ==================== 7. 鲜明学科胶囊与庆祝微动效 ==================== */
+.subj-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.subj-pill-badge[data-subj="sub_math"] {
+  background: var(--subj-math-soft);
+  color: var(--subj-math);
+}
+
+.subj-pill-badge[data-subj="sub_chinese"] {
+  background: var(--subj-chinese-soft);
+  color: var(--subj-chinese);
+}
+
+.subj-pill-badge[data-subj="sub_english"] {
+  background: var(--subj-english-soft);
+  color: var(--subj-english);
+}
+
+.subj-pill-badge[data-subj="sub_science"] {
+  background: var(--subj-science-soft);
+  color: var(--subj-science);
+}
+
+@keyframes celebratePop {
+  0% { transform: scale(0.95); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.is-celebrate-pop {
+  animation: celebratePop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 640px) {
+  .capture-stepper {
+    gap: 6px;
+  }
+  .capture-step-pill {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
