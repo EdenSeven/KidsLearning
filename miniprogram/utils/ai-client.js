@@ -92,10 +92,10 @@ async function callAiProxy(payload) {
   const p = payload || {};
   const isChat = !p.action || p.action === 'chat';
 
-  if (isChat && fcClient.getServerAi()) {
+  if (isChat && (fcClient.getServerAi() || !p.apiKey)) {
     const cfg = await cloudStore.getAiConfig();
-    const profileId = (cfg && cfg.activeProfileId) || '';
-    if (!profileId) {
+    const profileId = p.profileId || (cfg && cfg.activeProfileId) || '';
+    if (!profileId && !fcClient.getServerAi()) {
       throw new Error('服务端托管模式需要先由管理员在云端保存一份模型配置（含 API Key）');
     }
     return fcClient.aiChat({
@@ -118,9 +118,10 @@ const MIN_JSON_OUTPUT_TOKENS = 6000;
 const MAX_OUTPUT_TOKENS = 12000;
 const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
 
-async function callChatCompletion({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
+async function callChatCompletion({ apiUrl, apiKey, profileId, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, allowReasoningFallback = false }) {
   const serverManaged = fcClient.getServerAi();
-  if (!apiUrl || !model || (!serverManaged && !apiKey)) {
+  const canUseCloudProfile = fcClient.isConfigured() && Boolean(profileId);
+  if (!model || (!serverManaged && !canUseCloudProfile && (!apiUrl || !apiKey))) {
     throw new Error('请先在「家庭与设置」配置大模型 API 地址、API Key 和模型名称');
   }
   // max_tokens 只是上限，普通模型不受影响；推理模型需要额外预算才能写完 JSON。
@@ -129,8 +130,9 @@ async function callChatCompletion({ apiUrl, apiKey, model, modelType = 'text', m
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const data = await callAiProxy({
       action: 'chat',
-      apiUrl: String(apiUrl).trim().replace(/\/+$/, ''),
-      apiKey: String(apiKey).trim(),
+      profileId: profileId || '',
+      apiUrl: String(apiUrl || '').trim().replace(/\/+$/, ''),
+      apiKey: String(apiKey || '').trim(),
       model: String(model).trim(),
       modelType,
       messages,
@@ -162,7 +164,8 @@ async function callChatCompletion({ apiUrl, apiKey, model, modelType = 'text', m
 async function getActiveCredentials() {
   const cfg = await cloudStore.getAiConfig();
   const serverManaged = fcClient.getServerAi();
-  if (!cfg.apiUrl || !cfg.activeModel || (!serverManaged && !cfg.apiKey)) {
+  const canUseCloudProfile = fcClient.isConfigured() && Boolean(cfg.activeProfileId);
+  if (!cfg.activeModel || (!serverManaged && !canUseCloudProfile && (!cfg.apiUrl || !cfg.apiKey))) {
     throw new Error('尚未配置可用的大模型，请前往「家庭与设置」新增并启用模型配置');
   }
   return cfg;
@@ -270,6 +273,7 @@ ${JSON.stringify(subjectDict)}
   const raw = await callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     modelType: 'vision',
     jsonMode: true,
@@ -615,6 +619,7 @@ ${scopeFocusInstruction}
   const raw = await callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     jsonMode: true,
     maxTokens: 2400,
@@ -668,6 +673,7 @@ JSON 格式：
   const raw = await callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     jsonMode: true,
     maxTokens: 1200,
@@ -714,6 +720,7 @@ async function askMistakeTutor({ mistake, mode = 'custom', promptType, customQue
   return callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     jsonMode: false,
     maxTokens: 1000,
@@ -769,6 +776,7 @@ ${qListText}
   const raw = await callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     jsonMode: true,
     maxTokens: 1800,
@@ -848,6 +856,7 @@ ${cleanInstruction}
   const raw = await callChatCompletion({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
+    profileId: cfg.activeProfileId,
     model: cfg.activeModel,
     modelType: hasImg ? 'vision' : 'text',
     jsonMode: true,
