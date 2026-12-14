@@ -44,7 +44,7 @@
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/design-system.css?v=100">
-  <link rel="stylesheet" href="./css/app.css?v=102">
+  <link rel="stylesheet" href="./css/app.css?v=103">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -1084,6 +1084,18 @@
           <button type="button" id="btn-run-ai-reanalyze" class="btn btn-primary">✨ 开始 AI 分析</button>
           <span class="reanalyze-status" id="reanalyze-status-text"></span>
         </div>
+        <div id="reanalyze-progress-box" class="reanalyze-progress-box" hidden>
+          <div class="reanalyze-progress-top">
+            <div class="reanalyze-progress-left">
+              <span class="reanalyze-spinner" aria-hidden="true"></span>
+              <span id="reanalyze-progress-stage">1/3 正在读取题干与错因上下文...</span>
+            </div>
+            <span class="reanalyze-progress-time" id="reanalyze-progress-time">已耗时 0s</span>
+          </div>
+          <div class="reanalyze-progress-track">
+            <div class="reanalyze-progress-fill" id="reanalyze-progress-fill"></div>
+          </div>
+        </div>
         <div id="reanalyze-preview-box" class="reanalyze-preview-box" hidden>
           <div class="reanalyze-preview-header">
             <span class="reanalyze-preview-badge">分析完成 · 预览更新内容</span>
@@ -1383,6 +1395,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=102"></script>
+  <script type="module" src="./js/app.js?v=103"></script>
 </body>
 </html>

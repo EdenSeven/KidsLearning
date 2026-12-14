@@ -89,8 +89,15 @@ Page({
     reanalyzeInstruction: '',
     reanalyzeSyncVariant: false,
     reanalyzeLoading: false,
+    reanalyzeStageText: '',
+    reanalyzeElapsedSec: 0,
+    reanalyzeProgressPct: 0,
     reanalyzePreview: null,
     reanalyzeSource: null
+  },
+
+  onUnload() {
+    this.stopReanalyzeProgress();
   },
 
   onLoad(options) {
@@ -516,7 +523,15 @@ Page({
   },
 
   onCloseReanalyzeModal() {
+    this.stopReanalyzeProgress();
     this.setData({ showReanalyzeModal: false });
+  },
+
+  stopReanalyzeProgress() {
+    if (this._reanalyzeTimer) {
+      clearInterval(this._reanalyzeTimer);
+      this._reanalyzeTimer = null;
+    }
   },
 
   onPickReanalyzeChip(e) {
@@ -546,19 +561,50 @@ Page({
     const source = this.data.reanalyzeSource || this.data.mistake;
     if (!source) return;
 
+    const syncVariant = this.data.reanalyzeSyncVariant;
+    let elapsed = 0;
+    const stages = [
+      { at: 0, pct: 18, text: '1/3 正在读取题干与错因上下文...' },
+      { at: 2, pct: 48, text: '2/3 AI 正在推演解题步骤与核对答案...' },
+      { at: 6, pct: 76, text: syncVariant ? '3/3 正在生成解析与变式题...' : '3/3 正在整理结构化纠错结果...' },
+      { at: 14, pct: 90, text: '仍在深度校验细节，请稍候...' }
+    ];
+    const applyStage = () => {
+      let current = stages[0];
+      for (let i = stages.length - 1; i >= 0; i -= 1) {
+        if (elapsed >= stages[i].at) {
+          current = stages[i];
+          break;
+        }
+      }
+      this.setData({
+        reanalyzeElapsedSec: elapsed,
+        reanalyzeProgressPct: current.pct,
+        reanalyzeStageText: current.text
+      });
+    };
+
+    this.stopReanalyzeProgress();
     this.setData({ reanalyzeLoading: true, reanalyzePreview: null });
+    applyStage();
+    this._reanalyzeTimer = setInterval(() => {
+      elapsed += 1;
+      applyStage();
+    }, 1000);
+
     try {
       const updated = await aiClient.refineMistakeWithAi({
         currentMistake: source,
         instruction,
         grade: source.grade_snapshot || '',
         semester: source.semester_snapshot || '',
-        syncVariant: this.data.reanalyzeSyncVariant
+        syncVariant
       });
       this.setData({ reanalyzePreview: updated });
     } catch (err) {
       wx.showToast({ title: (err && err.message) || 'AI 分析失败', icon: 'none' });
     } finally {
+      this.stopReanalyzeProgress();
       this.setData({ reanalyzeLoading: false });
     }
   },

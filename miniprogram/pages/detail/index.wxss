@@ -502,6 +502,68 @@
   opacity: 0.45;
 }
 
+.reanalyze-progress {
+  margin-top: 20rpx;
+  padding: 20rpx 22rpx;
+  background: #EEF6FF;
+  border: 1rpx solid #CCE2FF;
+  border-radius: 16rpx;
+}
+
+.progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+
+.progress-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.progress-spinner {
+  width: 26rpx;
+  height: 26rpx;
+  border: 4rpx solid rgba(0, 122, 255, 0.22);
+  border-top-color: #007AFF;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: mp-spin 0.8s linear infinite;
+}
+
+@keyframes mp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.progress-stage {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #007AFF;
+}
+
+.progress-time {
+  font-size: 22rpx;
+  color: #636366;
+  flex-shrink: 0;
+}
+
+.progress-track {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 122, 255, 0.16);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #007AFF;
+  transition: width 0.4s ease;
+}
+
 .modal-foot {
   display: flex;
   align-items: center;

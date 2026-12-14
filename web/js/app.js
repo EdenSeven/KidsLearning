@@ -3201,6 +3201,7 @@ function openAiReanalyzeDialog(draftOverride = null) {
   const syncVarEl = document.getElementById('reanalyze-sync-variant');
   const statusEl = document.getElementById('reanalyze-status-text');
   const previewBox = document.getElementById('reanalyze-preview-box');
+  const progressBox = document.getElementById('reanalyze-progress-box');
   const applyBtn = document.getElementById('btn-apply-ai-reanalyze');
   const runBtn = document.getElementById('btn-run-ai-reanalyze');
 
@@ -3217,6 +3218,7 @@ function openAiReanalyzeDialog(draftOverride = null) {
   });
   if (statusEl) statusEl.textContent = '';
   if (previewBox) previewBox.hidden = true;
+  if (progressBox) progressBox.hidden = true;
   if (applyBtn) applyBtn.disabled = true;
   if (runBtn) {
     runBtn.disabled = false;
@@ -4683,14 +4685,39 @@ function bindEvents() {
     const syncVariant = Boolean(syncVarEl?.checked);
     const child = store.getChildById(reanalyzeSourceMistake.child_id) || getActiveChild();
     const chipBtns = document.querySelectorAll('#reanalyze-quick-chips .reanalyze-chip');
+    const progressBox = document.getElementById('reanalyze-progress-box');
+    const progressStage = document.getElementById('reanalyze-progress-stage');
+    const progressTime = document.getElementById('reanalyze-progress-time');
+    const progressFill = document.getElementById('reanalyze-progress-fill');
+
     runBtn.disabled = true;
     runBtn.textContent = 'AI 分析中...';
     if (instrEl) instrEl.disabled = true;
     if (syncVarEl) syncVarEl.disabled = true;
     chipBtns.forEach((btn) => { btn.disabled = true; });
     if (applyBtn) applyBtn.disabled = true;
-    if (statusEl) statusEl.textContent = '正在重新分析题目、错因与解答...';
+    if (statusEl) statusEl.textContent = '';
     if (previewBox) previewBox.hidden = true;
+
+    let elapsed = 0;
+    const stages = [
+      { at: 0, pct: 18, text: '1/3 正在读取题干与错因上下文...' },
+      { at: 2, pct: 48, text: '2/3 AI 正在推演解题步骤与核对标准答案...' },
+      { at: 6, pct: 76, text: syncVariant ? '3/3 正在生成解析与举一反三变式题...' : '3/3 正在整理结构化纠错结果...' },
+      { at: 14, pct: 90, text: '仍在深度校验细节，请稍候...' }
+    ];
+    const renderProgress = () => {
+      const current = [...stages].reverse().find((s) => elapsed >= s.at) || stages[0];
+      if (progressStage) progressStage.textContent = current.text;
+      if (progressTime) progressTime.textContent = `已耗时 ${elapsed}s`;
+      if (progressFill) progressFill.style.width = `${current.pct}%`;
+    };
+    if (progressBox) progressBox.hidden = false;
+    renderProgress();
+    const progressTimer = setInterval(() => {
+      elapsed += 1;
+      renderProgress();
+    }, 1000);
 
     try {
       const updated = await refineMistakeWithAi({
@@ -4748,6 +4775,9 @@ function bindEvents() {
     } catch (err) {
       if (statusEl) statusEl.textContent = `分析失败：${err?.message || '请检查模型配置'}`;
     } finally {
+      clearInterval(progressTimer);
+      if (progressFill) progressFill.style.width = '100%';
+      if (progressBox) progressBox.hidden = true;
       runBtn.disabled = false;
       runBtn.textContent = '✨ 重新分析';
       if (instrEl) instrEl.disabled = false;

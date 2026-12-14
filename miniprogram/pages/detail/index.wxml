@@ -253,6 +253,19 @@
           {{reanalyzeLoading ? 'AI 正在重新分析...' : '✨ 开始 AI 分析'}}
         </view>
 
+        <view class="reanalyze-progress" wx:if="{{reanalyzeLoading}}">
+          <view class="progress-top">
+            <view class="progress-left">
+              <view class="progress-spinner"></view>
+              <text class="progress-stage">{{reanalyzeStageText}}</text>
+            </view>
+            <text class="progress-time">已耗时 {{reanalyzeElapsedSec}}s</text>
+          </view>
+          <view class="progress-track">
+            <view class="progress-fill" style="width: {{reanalyzeProgressPct}}%;"></view>
+          </view>
+        </view>
+
         <view class="reanalyze-preview" wx:if="{{reanalyzePreview}}">
           <view class="preview-badge">分析完成 · 预览更新内容</view>
           <view class="preview-meta">知识点：{{reanalyzePreview.knowledge_point}} · 错因：{{reanalyzePreview.error_reason}}</view>
