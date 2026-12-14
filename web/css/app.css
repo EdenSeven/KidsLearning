@@ -304,14 +304,16 @@ button {
 }
 
 .mobile-bottom-links {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  align-items: stretch;
   gap: 4px;
   max-width: 560px;
   margin: 0 auto;
 }
 
 .m-nav-btn {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
