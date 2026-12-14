@@ -494,6 +494,14 @@
   min-height: 200rpx;
 }
 
+.field-textarea.disabled {
+  opacity: 0.6;
+}
+
+.tutor-chip.disabled {
+  opacity: 0.45;
+}
+
 .modal-foot {
   display: flex;
   align-items: center;

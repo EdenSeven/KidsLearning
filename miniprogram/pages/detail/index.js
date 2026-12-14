@@ -520,16 +520,19 @@ Page({
   },
 
   onPickReanalyzeChip(e) {
+    if (this.data.reanalyzeLoading) return;
     const prompt = e.currentTarget.dataset.prompt || '';
     if (!prompt) return;
     this.setData({ reanalyzeInstruction: prompt });
   },
 
   onReanalyzeInput(e) {
+    if (this.data.reanalyzeLoading) return;
     this.setData({ reanalyzeInstruction: e.detail.value });
   },
 
   onToggleReanalyzeSyncVariant(e) {
+    if (this.data.reanalyzeLoading) return;
     this.setData({ reanalyzeSyncVariant: Boolean(e.detail.value) });
   },
 

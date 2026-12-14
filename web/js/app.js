@@ -3204,8 +3204,17 @@ function openAiReanalyzeDialog(draftOverride = null) {
   const applyBtn = document.getElementById('btn-apply-ai-reanalyze');
   const runBtn = document.getElementById('btn-run-ai-reanalyze');
 
-  if (instrEl) instrEl.value = draftOverride ? '请按修改后的题干重新分析错因、解答步骤与标准答案' : '';
-  if (syncVarEl) syncVarEl.checked = false;
+  if (instrEl) {
+    instrEl.value = draftOverride ? '请按修改后的题干重新分析错因、解答步骤与标准答案' : '';
+    instrEl.disabled = false;
+  }
+  if (syncVarEl) {
+    syncVarEl.checked = false;
+    syncVarEl.disabled = false;
+  }
+  document.querySelectorAll('#reanalyze-quick-chips .reanalyze-chip').forEach((btn) => {
+    btn.disabled = false;
+  });
   if (statusEl) statusEl.textContent = '';
   if (previewBox) previewBox.hidden = true;
   if (applyBtn) applyBtn.disabled = true;
@@ -4673,8 +4682,12 @@ function bindEvents() {
 
     const syncVariant = Boolean(syncVarEl?.checked);
     const child = store.getChildById(reanalyzeSourceMistake.child_id) || getActiveChild();
+    const chipBtns = document.querySelectorAll('#reanalyze-quick-chips .reanalyze-chip');
     runBtn.disabled = true;
     runBtn.textContent = 'AI 分析中...';
+    if (instrEl) instrEl.disabled = true;
+    if (syncVarEl) syncVarEl.disabled = true;
+    chipBtns.forEach((btn) => { btn.disabled = true; });
     if (applyBtn) applyBtn.disabled = true;
     if (statusEl) statusEl.textContent = '正在重新分析题目、错因与解答...';
     if (previewBox) previewBox.hidden = true;
@@ -4737,6 +4750,9 @@ function bindEvents() {
     } finally {
       runBtn.disabled = false;
       runBtn.textContent = '✨ 重新分析';
+      if (instrEl) instrEl.disabled = false;
+      if (syncVarEl) syncVarEl.disabled = false;
+      chipBtns.forEach((btn) => { btn.disabled = false; });
     }
   });
   document.getElementById('btn-apply-ai-reanalyze')?.addEventListener('click', () => {

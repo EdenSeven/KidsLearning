@@ -6634,16 +6634,27 @@ body.is-user-role #btn-goto-ai-config {
   transition: all 0.16s ease;
 }
 
-.reanalyze-chip:hover {
+.reanalyze-chip:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
+}
+
+.reanalyze-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .reanalyze-textarea {
   resize: vertical;
   min-height: 76px;
   line-height: 1.55;
+}
+
+.reanalyze-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: var(--bg-muted, #f3f4f6);
 }
 
 .reanalyze-checkbox-row {
