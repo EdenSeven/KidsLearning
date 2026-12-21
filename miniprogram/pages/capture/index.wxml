@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page {{stage === 'review' ? 'with-footer' : ''}}">
   <!-- 未完成基础引导时 -->
   <view class="card setup-card" wx:if="{{ready && needSetup}}">
     <view class="setup-title">先完成家庭与孩子设置</view>
@@ -13,58 +13,50 @@
       <text class="child-bar-name">{{currentChild.name}}（{{currentChild.grade || currentChild.current_grade || ''}}{{currentChild.semester || currentChild.current_semester || ''}}）</text>
     </view>
 
-    <!-- 拍照/选图卡片 -->
-    <view class="card capture-card">
-      <view class="image-drop" wx:if="{{!imagePath}}" bindtap="onChooseImage">
+    <!-- 分步步骤条：与 Web 端 pick -> crop -> review 口径一致 -->
+    <view class="stepper">
+      <view
+        class="step-pill {{stageIdx === 0 ? 'is-active' : ''}} {{stageIdx > 0 ? 'is-done' : ''}}"
+        data-stage="pick"
+        bindtap="onStepTap"
+      >
+        <text class="step-num">1</text>
+        <text class="step-label">选图 / 拍照</text>
+      </view>
+      <view
+        class="step-pill {{stageIdx === 1 ? 'is-active' : ''}} {{stageIdx > 1 ? 'is-done' : ''}}"
+        data-stage="crop"
+        bindtap="onStepTap"
+      >
+        <text class="step-num">2</text>
+        <text class="step-label">框选题目</text>
+      </view>
+      <view
+        class="step-pill {{stageIdx === 2 ? 'is-active' : ''}}"
+        data-stage="review"
+        bindtap="onStepTap"
+      >
+        <text class="step-num">3</text>
+        <text class="step-label">核对入库</text>
+      </view>
+    </view>
+
+    <!-- ============ 阶段 1：选图 / 拍照 ============ -->
+    <view class="card capture-card" wx:if="{{stage === 'pick'}}">
+      <view class="image-drop" bindtap="onChooseImage">
         <view class="camera-icon">📷</view>
         <view class="drop-title">拍照或从相册选择错题</view>
         <view class="drop-sub">建议拍清晰整道题及孩子的作答痕迹，识别更准确</view>
       </view>
-
-      <!-- 识别进行中：原图已提交给 AI，收起大图，整卡切换为居中处理态 -->
-      <view class="preview-wrap" wx:elif="{{!recognizing}}">
-        <view class="crop-stage" id="mp-crop-stage">
-          <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindload="onImageLoad" />
-          <view
-            wx:if="{{cropReady}}"
-            class="crop-box"
-            style="left: {{cropBoxPx.left}}px; top: {{cropBoxPx.top}}px; width: {{cropBoxPx.width}}px; height: {{cropBoxPx.height}}px;"
-            data-mode="move"
-            catchtouchstart="onCropTouchStart"
-            catchtouchmove="onCropTouchMove"
-            catchtouchend="onCropTouchEnd"
-          >
-            <view class="crop-handle nw" data-mode="nw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
-            <view class="crop-handle ne" data-mode="ne" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
-            <view class="crop-handle sw" data-mode="sw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
-            <view class="crop-handle se" data-mode="se" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
-          </view>
-        </view>
-        <view class="crop-tip">拖动蓝色框或四角调整识别区域</view>
-        <view class="preview-actions">
-          <view class="mini-btn" bindtap="onSelectFullImage">全选整图</view>
-          <view class="mini-btn" bindtap="onPreviewImage">查看大图</view>
-          <view class="mini-btn" bindtap="onChooseImage">重选</view>
-          <view class="mini-btn danger" bindtap="onClearImage">移除</view>
-        </view>
+      <view class="btn-row pick-btn-row">
+        <button class="btn-primary main-btn" bindtap="onChooseImage">拍照 / 选择图片</button>
       </view>
+      <view class="manual-link" bindtap="onOpenManualReview">不拍照，手动录入 ›</view>
+    </view>
 
-      <!-- 提示与 AI 模型选择（学科由 AI 自动识别，核对页可修改） -->
-      <view class="form-row" wx:if="{{!recognizing}}">
-        <view class="row-label">AI 模型</view>
-        <picker
-          wx:if="{{hasAiModel}}"
-          mode="selector"
-          range="{{modelLabels}}"
-          value="{{modelIndex}}"
-          bindchange="onModelPickerChange"
-        >
-          <view class="row-picker model-picker">{{modelLabels[modelIndex]}} <text class="arrow">▾</text></view>
-        </picker>
-        <view class="row-picker warn" wx:else bindtap="onGoSettings">未配置模型，点此前往设置 ›</view>
-      </view>
-
-      <!-- 识别进行中：整卡切换为居中处理态，替代禁用按钮与状态条 -->
+    <!-- ============ 阶段 2：框选题目 / AI 识别 ============ -->
+    <view class="card capture-card" wx:elif="{{stage === 'crop'}}">
+      <!-- 识别进行中：整卡切换为居中处理态，收起大图与框选工具 -->
       <view class="recognizing-state" wx:if="{{recognizing}}">
         <view class="recognizing-spinner"></view>
         <view class="recognizing-title">AI 正在识别题目</view>
@@ -77,14 +69,59 @@
         <view class="recognizing-progress"><view class="recognizing-progress-bar"></view></view>
         <view class="recognizing-hint">通常 10–40 秒，识别期间请勿关闭页面</view>
       </view>
-      <view class="btn-row" wx:else>
-        <button class="btn-primary main-btn" bindtap="onRecognize">AI 识别题目</button>
-        <view class="manual-link" wx:if="{{!showReview}}" bindtap="onOpenManualReview">手动录入</view>
-      </view>
+
+      <block wx:else>
+        <view class="preview-wrap">
+          <view class="crop-stage" id="mp-crop-stage">
+            <image class="preview-img" src="{{imagePath}}" mode="aspectFit" bindload="onImageLoad" />
+            <view
+              wx:if="{{cropReady}}"
+              class="crop-box"
+              style="left: {{cropBoxPx.left}}px; top: {{cropBoxPx.top}}px; width: {{cropBoxPx.width}}px; height: {{cropBoxPx.height}}px;"
+              data-mode="move"
+              catchtouchstart="onCropTouchStart"
+              catchtouchmove="onCropTouchMove"
+              catchtouchend="onCropTouchEnd"
+            >
+              <view class="crop-handle nw" data-mode="nw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+              <view class="crop-handle ne" data-mode="ne" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+              <view class="crop-handle sw" data-mode="sw" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+              <view class="crop-handle se" data-mode="se" catchtouchstart="onCropTouchStart" catchtouchmove="onCropTouchMove" catchtouchend="onCropTouchEnd"></view>
+            </view>
+          </view>
+          <view class="crop-tip">拖动蓝色框或四角调整识别区域</view>
+          <view class="preview-actions">
+            <view class="mini-btn" bindtap="onSelectFullImage">全选整图</view>
+            <view class="mini-btn" bindtap="onPreviewImage">查看大图</view>
+            <view class="mini-btn" bindtap="onChooseImage">重选</view>
+            <view class="mini-btn danger" bindtap="onClearImage">移除</view>
+          </view>
+        </view>
+
+        <!-- 提示与 AI 模型选择（学科由 AI 自动识别，核对页可修改） -->
+        <view class="form-row">
+          <view class="row-label">AI 模型</view>
+          <picker
+            wx:if="{{hasAiModel}}"
+            mode="selector"
+            range="{{modelLabels}}"
+            value="{{modelIndex}}"
+            bindchange="onModelPickerChange"
+          >
+            <view class="row-picker model-picker">{{modelLabels[modelIndex]}} <text class="arrow">▾</text></view>
+          </picker>
+          <view class="row-picker warn" wx:else bindtap="onGoSettings">未配置模型，点此前往设置 ›</view>
+        </view>
+
+        <view class="btn-row">
+          <button class="btn-primary main-btn" bindtap="onRecognize">AI 识别题目</button>
+        </view>
+        <view class="manual-link" bindtap="onOpenManualReview">跳过识别，手动录入 ›</view>
+      </block>
     </view>
 
-    <!-- 可编辑核对卡片 -->
-    <view class="card review-card" wx:if="{{showReview}}">
+    <!-- ============ 阶段 3：核对与编辑入库 ============ -->
+    <view class="card review-card" wx:elif="{{stage === 'review'}}">
       <view class="section-header">
         <view class="section-title">核对与编辑错题</view>
         <view class="section-tip">可直接修改任意字段</view>
@@ -206,15 +243,20 @@
           bindinput="onFormInput"
         />
       </view>
-
-      <button
-        class="btn-primary full-btn save-btn"
-        loading="{{saving}}"
-        disabled="{{saving}}"
-        bindtap="onSaveMistake"
-      >
-        保存到错题本
-      </button>
     </view>
+  </view>
+
+  <!-- 底部固定操作栏：核对阶段常驻，不用滚到表单最底部才能保存 -->
+  <view class="footer-bar" wx:if="{{ready && !needSetup && stage === 'review'}}">
+    <view class="footer-secondary" wx:if="{{imagePath}}" bindtap="onBackToCrop">返回框选</view>
+    <view class="footer-secondary" wx:else bindtap="onBackToPick">重新拍照</view>
+    <button
+      class="footer-save"
+      loading="{{saving}}"
+      disabled="{{saving}}"
+      bindtap="onSaveMistake"
+    >
+      保存到错题本
+    </button>
   </view>
 </view>

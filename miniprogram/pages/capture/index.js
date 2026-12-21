@@ -2,6 +2,7 @@ const cloudStore = require('../../utils/cloud-store');
 const aiClient = require('../../utils/ai-client');
 
 const DIFFICULTIES = ['基础', '中等', '拔高'];
+const STAGES = ['pick', 'crop', 'review'];
 
 function getId(item) {
   return (item && (item._id || item.id)) || '';
@@ -29,6 +30,10 @@ Page({
     recognizing: false,
     elapsedSeconds: 0,
     statusModel: '',
+
+    // 分步流程（与 Web 端 pick -> crop -> review 口径一致），每步只渲染一块内容
+    stage: 'pick',
+    stageIdx: 0,
 
     // Editable review form
     showReview: false,
@@ -70,6 +75,13 @@ Page({
       clearInterval(this._timer);
       this._timer = null;
     }
+  },
+
+  /** 切换分步阶段，同时维护 stepper 的 is-active / is-done 状态 */
+  _setStage(stage) {
+    if (!STAGES.includes(stage)) return;
+    this.setData({ stage, stageIdx: STAGES.indexOf(stage), showReview: stage === 'review' });
+    wx.pageScrollTo({ scrollTop: 0, duration: 200 });
   },
 
   async loadContext() {
@@ -265,6 +277,7 @@ Page({
           this._cropNorm = { x: 0.05, y: 0.08, w: 0.9, h: 0.84 };
           this._imgLayout = null;
           this.setData({ imagePath: file.tempFilePath, cropReady: false });
+          this._setStage('crop');
         }
       },
       fail: (err) => {
@@ -282,6 +295,7 @@ Page({
   onClearImage() {
     this._imgLayout = null;
     this.setData({ imagePath: '', cropReady: false });
+    this._setStage('pick');
   },
 
   async onModelPickerChange(e) {
@@ -377,6 +391,8 @@ Page({
       const diffIdx = Math.max(0, DIFFICULTIES.indexOf(diff));
 
       this.setData({
+        stage: 'review',
+        stageIdx: 2,
         showReview: true,
         formSubjectIndex: matchedIndex,
         difficultyIndex: diffIdx,
@@ -392,6 +408,7 @@ Page({
           variant_answer_md: (result && result.variant_answer_md) || ''
         }
       });
+      wx.pageScrollTo({ scrollTop: 0, duration: 200 });
       wx.showToast({ title: '识别完成，可核对保存', icon: 'success' });
     } catch (err) {
       console.error('[capture] recognize error:', err);
@@ -404,7 +421,7 @@ Page({
           if (r.confirm) {
             this.onGoSettings();
           } else {
-            this.setData({ showReview: true });
+            this._setStage('review');
           }
         }
       });
@@ -415,7 +432,36 @@ Page({
   },
 
   onOpenManualReview() {
-    this.setData({ showReview: true });
+    this._setStage('review');
+  },
+
+  /** 步骤条：只允许回退到已完成的阶段，避免跳过识别直接进核对 */
+  onStepTap(e) {
+    const target = e.currentTarget.dataset.stage;
+    const idx = STAGES.indexOf(target);
+    if (idx < 0 || idx > this.data.stageIdx) return;
+    if (this.data.recognizing) return;
+    if (idx === this.data.stageIdx) return;
+    // 手动录入（无原图）时不允许回到空框选页，直接退回选图
+    if (target === 'crop' && !this.data.imagePath) {
+      this._setStage('pick');
+      return;
+    }
+    this._setStage(target);
+  },
+
+  /** 核对页返回框选（保留已填写的表单内容） */
+  onBackToCrop() {
+    if (this.data.recognizing) return;
+    this._setStage('crop');
+  },
+
+  /** 核对页放弃本次录入，回到选图 */
+  onBackToPick() {
+    if (this.data.recognizing) return;
+    this._imgLayout = null;
+    this.setData({ imagePath: '', cropReady: false, aiFixPrompt: '' });
+    this._setStage('pick');
   },
 
   // --- Review form editing ---
@@ -525,7 +571,10 @@ Page({
       wx.showToast({ title: '已保存到错题本', icon: 'success' });
       this.setData({
         imagePath: '',
+        stage: 'pick',
+        stageIdx: 0,
         showReview: false,
+        aiFixPrompt: '',
         form: {
           subject_id: subjectId,
           knowledge_point: '',

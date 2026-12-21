@@ -415,3 +415,123 @@
   font-weight: 600 !important;
   margin: 0 !important;
 }
+
+/* ==================== 分步步骤条（对齐 Web 端 capture-stepper） ==================== */
+.stepper {
+  display: flex;
+  gap: 10rpx;
+  margin-bottom: 20rpx;
+}
+
+.step-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 16rpx 12rpx;
+  border-radius: 16rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #E5E5EA;
+  box-sizing: border-box;
+  color: #8E8E93;
+}
+
+.step-num {
+  flex-shrink: 0;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: #F5F5F7;
+  color: #8E8E93;
+  font-size: 21rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step-label {
+  min-width: 0;
+  font-size: 22rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-pill.is-active {
+  border-color: #007AFF;
+  background: rgba(0, 122, 255, 0.06);
+  color: #007AFF;
+}
+
+.step-pill.is-active .step-num {
+  background: #007AFF;
+  color: #FFFFFF;
+}
+
+.step-pill.is-done {
+  border-color: rgba(52, 199, 89, 0.4);
+  color: #34C759;
+}
+
+.step-pill.is-done .step-num {
+  background: #34C759;
+  color: #FFFFFF;
+}
+
+/* 阶段 1 的按钮与手动录入链接 */
+.pick-btn-row {
+  margin-top: 24rpx;
+}
+
+.capture-card .manual-link {
+  display: block;
+  text-align: center;
+  margin-top: 16rpx;
+}
+
+/* ==================== 底部固定操作栏（核对阶段常驻） ==================== */
+.page.with-footer {
+  padding-bottom: 180rpx;
+}
+
+.footer-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 18rpx 28rpx;
+  padding-bottom: calc(18rpx + env(safe-area-inset-bottom));
+  background: #FFFFFF;
+  border-top: 1rpx solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 -4rpx 24rpx rgba(0, 0, 0, 0.06);
+  box-sizing: border-box;
+}
+
+.footer-secondary {
+  flex-shrink: 0;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #007AFF;
+  padding: 20rpx 8rpx;
+}
+
+.footer-save {
+  flex: 1;
+  min-width: 0;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 20rpx;
+  background: #34C759;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  padding: 0;
+  margin: 0;
+}
