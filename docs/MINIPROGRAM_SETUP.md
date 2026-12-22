@@ -162,7 +162,9 @@ const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 
 > 服务端 `PUT /api/state` 对普通成员会用云端值覆盖 `children / subjects / chapters / ai_config`。
 > 因此**在小程序里改孩子档案或模型配置，请使用管理员口令**，否则会「保存成功但下次拉取回滚」。
-> 前端不隐藏管理入口，靠服务端兜底，与 Web 端口径一致。
+> **两端前端都隐藏管理入口 + 服务端兜底**：Web 端 `body.is-user-role` 隐藏管理导航，
+> 小程序设置页以 `canManage`（纯本地模式或 `admin` 角色才为 true）隐藏「孩子档案管理」与「云端共享大模型配置」两张卡片，
+> 普通成员改为显示一张「权限说明」卡。纯本地模式无权限概念，全部可配。
 
 **AI Key 的两种模式**：
 
@@ -171,9 +173,37 @@ const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 | 透传（默认） | 关闭「服务端托管大模型 Key」，在「云端共享大模型配置」填 API Key | 小程序本地 + 请求体经 FC 转发 | 管理员自己手机 |
 | 服务端托管（推荐全家） | 打开开关 | **只在云端 `ai_config.profiles`**，不下发到手机 | 普通成员手机，全家只配一次 |
 
-服务端托管模式走 `/api/ai/chat?profileId`，要求管理员**先在云端保存过含 Key 的模型配置**
+服务端托管模式走 `/api/ai/chat` 的 `profileId` 分支，要求管理员**先在云端保存过含 Key 的模型配置**
 （Web 端「系统设置 → 模型配置 → 推送到云端」，或用管理员口令在小程序设置页保存一次）。
 普通成员拿不到明文 Key，必须走这个模式，否则 AI 识题会提示缺少 Key。
+
+### 怎么切换模型（2026-12-22）
+
+**先分清两套配置源，切换方式完全不同**：
+
+| 配置源 | 谁决定模型 | 切换方式 |
+| :--- | :--- | :--- |
+| **FC 环境变量**（`AI_MODEL` 等，服务端托管开关打开且未选中配置档时） | `server/index.js` 的 `getAiEnvConfig()`：`model = body.modelType === 'vision' ? ai.visionModel : ai.textModel`，**忽略客户端传的 `model`** | 改 FC 环境变量后 `s deploy -t server/s.yaml` 重新部署 |
+| **云端 `ai_config.profiles`**（设置页「云端共享大模型配置」保存的档） | `/api/ai/chat` 的 `profileId` 分支：`model = body.model || prof.textModel || prof.visionModel`，**客户端选的模型优先** | 设置页点模型 chip（小程序 `onSelectModel` / Web 端模型选择），无需重新部署 |
+
+**服务端环境变量的三个变量（分层）**：
+
+| 变量 | 作用 | 回落 |
+| :--- | :--- | :--- |
+| `AI_MODEL` | 兜底默认模型 | `qwen-plus`（`s.yaml` 默认值） |
+| `AI_TEXT_MODEL` | 文本任务：诊断报告、举一反三、AI 讲题、模型连通性测试 | `AI_MODEL` |
+| `AI_VISION_MODEL` | 拍照识题、拍照批改（`modelType: 'vision'`） | `AI_MODEL` → `AI_TEXT_MODEL` |
+| `AI_API_URL` | OpenAI 兼容接口地址 | 通义千问兼容模式 |
+| `AI_API_KEY` | 服务端托管密钥（**不入库**，FC 控制台直接配） | — |
+
+即 `defaultModel = AI_MODEL || AI_TEXT_MODEL`、`visionModel = AI_VISION_MODEL || defaultModel`、`textModel = AI_TEXT_MODEL || defaultModel`。
+想让「识图用视觉模型、文本用便宜快模型」，分别设 `AI_VISION_MODEL=qwen-vl-max` 与 `AI_TEXT_MODEL=qwen-plus` 即可。
+
+**推荐操作**：日常切换走**设置页的模型 chip**（不重新部署、立即生效、全家同步）；只有要换厂商 / 换 Key / 改默认分层时才动 FC 环境变量。
+注意环境变量模式下，客户端 `model` 参数被服务端忽略，只按 `modelType` 二选一 —— 在设置页点模型 chip 不会改变实际调用的模型。
+
+**验证当前生效模型**：带 `X-Family-Token` 请求 `GET /api/auth/me`，返回里的 `aiModel` 即 FC 环境变量的 `textModel`；
+`GET /api/health` 的 `aiConfigured` 表示服务端 Key + 模型是否就位。
 
 ---
 
@@ -209,10 +239,27 @@ const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 
 ### 路径 A：体验版（家庭自用，0 元，推荐）
 
-1. 微信开发者工具右上角 **「上传」**，填版本号与备注。
-2. 公众平台 → **版本管理** → 把开发版本 **「选为体验版本」**。
-3. **成员管理 → 体验成员** 添加家人微信号（个人主体最多 15 人）。
-4. 家人扫码打开后，各自在「设置 → 云端服务」填**家庭口令**即可（服务地址已由 `config.js` 带出）。
+**命令行上传（推荐，免开开发者工具 / 免扫码）**：用官方 `miniprogram-ci` + 代码上传密钥，
+脚本 `tools/mp-upload.cjs` 已封装，密钥放 `.secrets/private.<appid>.key`（已被 .gitignore 忽略）：
+
+```bash
+npm install --no-save miniprogram-ci   # 首次
+node tools/mp-upload.cjs --check       # 本地自检（不联网）
+node tools/mp-upload.cjs               # 上传，版本取 package.json，备注为完整说明
+node tools/mp-upload.cjs --version=1.0.1 --desc="本次改动说明"
+node tools/mp-upload.cjs --preview     # 只生成预览二维码
+```
+
+- 备注已写足（192 字符，个人使用 / 家庭错题管理 / 自用不对外 / 数据仅存自有 FC + OSS）。
+- 固定 `robot: 1`：**首次**在后台把该 robot 的版本「选为体验版本」后，后续同 robot 上传会自动成为体验版且二维码不变。
+- 硬前提：公众平台「小程序代码上传」生成密钥，并配 **IP 白名单**或关闭白名单限制（家庭宽带出口 IP 会变，脚本会打印当前出口 IP 便于核对）。
+- 脚本绝不读入/打印密钥内容，且自检 `miniprogram/` 下无 `.key`，避免密钥被打进代码包。
+
+**或用开发者工具**：右上角「上传」，填版本号与备注。之后同样去后台选为体验版。
+
+1. 公众平台 → **版本管理** → 把开发版本 **「选为体验版本」**（仅首次必做）。
+2. **成员管理 → 体验成员** 添加家人微信号（个人主体最多 15 人）。
+3. 家人扫「体验版二维码」打开后，各自在「设置 → 云端服务」填**家庭口令**即可（服务地址已由 `config.js` 带出）。
 
 > 家庭自用无需提交微信审核、无需微信认证（30 元/年）、**无需小程序备案**；
 > 但 **FC 自定义域名的 ICP 备案** 是硬前提（微信要求 request 合法域名已备案）。

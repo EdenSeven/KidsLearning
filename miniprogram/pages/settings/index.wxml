@@ -86,8 +86,16 @@
     </view>
   </view>
 
+  <!-- 普通成员：管理区隐藏，仅给出说明（与 Web 端 is-user-role 口径一致；服务端 PUT 亦会兜底覆盖） -->
+  <view class="card section-card readonly-notice" wx:if="{{fcConnected && !canManage}}">
+    <view class="section-title">权限说明</view>
+    <view class="section-desc">
+      当前为普通成员：可录入 / 编辑 / 删除错题、问 AI、标记已攻克、举一反三、生成诊断报告。孩子档案、学科词库与大模型配置由管理员统一维护，此处不显示；如需修改请用管理员口令连接。
+    </view>
+  </view>
+
   <!-- Section 2: 孩子档案管理 -->
-  <view class="card section-card">
+  <view class="card section-card" wx:if="{{canManage}}">
     <view class="card-head">
       <view class="section-title">孩子档案管理</view>
       <view class="btn-ghost btn-sm" bindtap="toggleChildForm">{{showChildForm ? '收起' : '+ 添加孩子'}}</view>
@@ -155,7 +163,7 @@
   </view>
 
   <!-- Section 3: 云端共享大模型配置 -->
-  <view class="card section-card">
+  <view class="card section-card" wx:if="{{canManage}}">
     <view class="card-head">
       <view class="section-title">云端共享大模型配置</view>
       <view class="btn-ghost btn-sm" bindtap="onOpenNewProfileForm">+ 新增模型配置</view>

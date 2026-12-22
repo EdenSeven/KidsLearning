@@ -118,6 +118,8 @@ Page({
     fcShowToken: false,
     fcConnected: false,
     fcRole: '',
+    // 纯本地模式无权限概念，全部可配；已连接云端时仅管理员可改系统配置（与 Web 端 is-user-role 口径一致）
+    canManage: true,
     fcStatus: '未连接 · 纯本地模式',
     fcStorage: '',
     fcAiConfigured: false,
@@ -195,6 +197,7 @@ Page({
         fcServerAi: fcClient.getServerAi(),
         fcConnected: connected,
         fcRole: role,
+        canManage: !connected || role === 'admin',
         fcStatus: connected
           ? (role === 'admin' ? '已连接 · 管理员' : '已连接 · 普通成员')
           : '未连接 · 纯本地模式'
@@ -288,6 +291,7 @@ Page({
       this.setData({
         fcConnected: true,
         fcRole: res.role,
+        canManage: res.role === 'admin',
         fcStorage: res.storage,
         fcAiConfigured: res.aiConfigured,
         fcStatus: res.role === 'admin' ? '已连接 · 管理员' : '已连接 · 普通成员'
@@ -351,6 +355,7 @@ Page({
           fcServerAi: false,
           fcConnected: false,
           fcRole: '',
+          canManage: true,
           fcStatus: '未连接 · 纯本地模式'
         });
         wx.showToast({ title: '已断开', icon: 'success' });

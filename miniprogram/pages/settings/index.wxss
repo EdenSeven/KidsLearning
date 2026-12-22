@@ -7,6 +7,17 @@
   margin-bottom: 24rpx;
 }
 
+/* 普通成员权限说明卡：淡色底，与可编辑区块区分 */
+.readonly-notice {
+  background-color: #F0F7FF;
+  box-shadow: none;
+  border: 2rpx solid #D6E8FF;
+}
+
+.readonly-notice .section-desc {
+  margin-bottom: 0;
+}
+
 .card-head {
   display: flex;
   justify-content: space-between;
