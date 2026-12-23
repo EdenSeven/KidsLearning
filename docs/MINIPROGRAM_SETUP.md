@@ -66,7 +66,7 @@
 
 > **排查「提交 AI 后没反应 / `Function timed out after 60 seconds`」**（2026-12-23）
 > 报错里的秒数是**线上函数当前超时**，不是 `s.yaml` 里写的值 —— 出现 60s 就说明 120s 从未部署上去（或函数被重建回滚）。先在项目根目录执行 `s deploy -t server/s.yaml`，再探 `/api/health` 确认。
-> 另一个高频放大器：AI 纠错（`refineMistakeWithAi`）曾把题干内嵌的 `<img src="data:image/...;base64,...">` 原图随 `JSON.stringify` 塞进 prompt，输出要求又让模型「保留 `<img>` 配图标签」→ 必须回吐数万字符 base64 → `finish_reason:'length'` → 自动翻倍预算重试 → 稳定打满超时。Web 与小程序两端现用 `stripInlineBase64Images` 换成 `[题目配图]` 占位符，原图由前端 `figMatch` 自动补回，不影响成图。
+> 另一个高频放大器：AI 纠错（`refineMistakeWithAi`）曾把题干内嵌的 `<img src="data:image/...;base64,...">` 原图随 `JSON.stringify` 塞进 prompt，输出要求又让模型「保留 `<img>` 配图标签」→ 必须回吐数万字符 base64 → `finish_reason:'length'` → 自动翻倍预算重试 → 稳定打满超时。现口径是**文本与图片分两路**：`stripInlineBase64Images` 把文本里的内联图换成 `[题目配图]` 占位符、输出要求禁止回吐 `<img>`/base64，`collectInlineBase64Images` 则把原图提取出来以 `image_url` 视觉输入传给模型（最多 3 张，`modelType:'vision'`），前端 `figMatch` 自动补回原图。这样纠错仍能看到题目原图（含详情页「AI 重新分析」这类没有裁剪草稿的场景），又不会把 base64 灌进输出。
 > 服务端 `/api/ai/chat` 与 `/api/ai-proxy` 的上游请求现由 `AI_UPSTREAM_TIMEOUT_MS`（默认 110000ms，**必须小于函数 timeout**）限时，超时返回 **504 JSON `{error}`**，不再让 FC 硬杀函数、前端拿到非 JSON 错误页而「没反应」。
 
 ---

@@ -96,13 +96,26 @@ const MAX_OUTPUT_TOKENS = 12000;
 const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
 
 // 已录入题干可能内嵌 <img src="data:image/...;base64,...">（补裁原卷配图）。
-// 这串 base64 若随 JSON.stringify 进入纠错 prompt，既撑大输入，又会因输出要求「保留 <img>」
-// 逼模型原样回吐数万字符 → finish_reason:'length' → 自动翻倍预算重试 → 必然超时。
-// 前端两处纠错入口都有 figMatch 自动补回原图，这里只需换成轻量占位符。
-const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["']data:image\/[^"']+;base64,[^"']+["'][^>]*>/gi;
+// 纠错必须让模型看到原图，但这串 base64 绝不能当文本塞进 prompt：既撑大输入，
+// 又会因输出要求「保留 <img>」逼模型原样回吐数万字符 → finish_reason:'length' →
+// 自动翻倍预算重试 → 必然超时。正确口径：文本里只留 [题目配图] 占位符，
+// 原图以 OpenAI 兼容 image_url 视觉输入单独传入；输出仍禁止 <img>/base64，
+// 由前端两处纠错入口的 figMatch 自动补回。
+const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["'](data:image\/[^"']+;base64,[^"']+)["'][^>]*>/gi;
 function stripInlineBase64Images(html) {
   return String(html || '').replace(INLINE_BASE64_IMG_RE, '[题目配图]');
 }
+function collectInlineBase64Images(...htmls) {
+  const found = [];
+  for (const html of htmls) {
+    for (const match of String(html || '').matchAll(INLINE_BASE64_IMG_RE)) {
+      if (match[1] && !found.includes(match[1])) found.push(match[1]);
+    }
+  }
+  return found;
+}
+// 单次请求最多附带 3 张图，避免请求体过大拖慢上游推理
+const MAX_REFINE_IMAGES = 3;
 
 async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, timeoutMs = 115000, allowReasoningFallback = false }) {
   const cfg = store.getAiConfig();
@@ -201,6 +214,11 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text',
         const parsed = JSON.parse(errText);
         if (parsed?.error) hint = String(parsed.error).slice(0, 180);
       } catch { /* 非 JSON 错误页（如 FC 超时）保留原文 */ }
+      const hasImagePart = Array.isArray(messages) && messages.some((m) => Array.isArray(m?.content)
+        && m.content.some((part) => part?.type === 'image_url'));
+      if (hasImagePart && (res.status === 400 || res.status === 422)) {
+        hint += '。当前模型可能不支持图片输入，请在「大模型配置」切换视觉模型（如 qwen-vl-max / hunyuan-vision）后重试';
+      }
       throw new Error(`API 返回错误 (${res.status})：${hint}`);
     }
 
@@ -484,6 +502,8 @@ export async function refineMistakeWithAi({ currentMistake, instruction, imageDa
 候选学科与错因字典：
 ${JSON.stringify(subjectDict)}
 
+题目原图已作为图片输入一并提供，请结合图片核对题干中的数字、选项与图形信息；文本中的 [题目配图] 即对应这些图片。
+
 当前已录入内容：
 ${JSON.stringify({
   subject_id: currentMistake.subject_id,
@@ -523,18 +543,33 @@ ${variantRule}
   ]
 }`;
 
-  const useVision = Boolean(imageDataUrl && String(imageDataUrl).startsWith('data:image/'));
+  // 已入库错题的详情页「AI 重新分析」没有裁剪草稿，只有题干富文本里的内联配图，
+  // 必须从这里把图取出来作为视觉输入，否则模型是在盲改。
+  const inlineImages = collectInlineBase64Images(
+    currentMistake.question_md,
+    currentMistake.analysis_md,
+    ...(syncVariant ? [currentMistake.variant_question_md, currentMistake.variant_answer_md] : [])
+  );
+  const visionImages = [];
+  for (const url of [imageDataUrl, ...inlineImages]) {
+    if (url && String(url).startsWith('data:image/') && !visionImages.includes(url)) {
+      visionImages.push(url);
+    }
+    if (visionImages.length >= MAX_REFINE_IMAGES) break;
+  }
+
+  const useVision = visionImages.length > 0;
   const content = useVision
     ? [
         { type: 'text', text: prompt },
-        { type: 'image_url', image_url: { url: imageDataUrl } }
+        ...visionImages.map((url) => ({ type: 'image_url', image_url: { url } }))
       ]
     : prompt;
 
   const raw = await callOpenAICompatible({
     apiUrl: cfg.apiUrl,
     apiKey: cfg.apiKey,
-    model: useVision ? cfg.visionModel : cfg.textModel,
+    model: useVision ? (cfg.visionModel || cfg.textModel) : cfg.textModel,
     modelType: useVision ? 'vision' : 'text',
     jsonMode: true,
     maxTokens: 2400,

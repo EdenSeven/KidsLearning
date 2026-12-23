@@ -797,12 +797,23 @@ ${qListText}
   };
 }
 
-// 同 Web 端：题干里内嵌的 <img src="data:image/...;base64,..."> 不能进纠错 prompt，
-// 否则文本模型要原样回吐数万字符 base64，必然 length 截断 + 加倍预算重试 → 超时。
-const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["']data:image\/[^"']+;base64,[^"']+["'][^>]*>/gi;
+// 同 Web 端：题干里内嵌的 <img src="data:image/...;base64,..."> 不能当文本进纠错 prompt，
+// 否则模型要原样回吐数万字符 base64，必然 length 截断 + 加倍预算重试 → 超时。
+// 但纠错必须看图：文本换成 [题目配图] 占位符，原图改以 image_url 视觉输入传入。
+const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["'](data:image\/[^"']+;base64,[^"']+)["'][^>]*>/gi;
 function stripInlineBase64Images(html) {
   return String(html || '').replace(INLINE_BASE64_IMG_RE, '[题目配图]');
 }
+function collectInlineBase64Images(...htmls) {
+  const found = [];
+  for (const html of htmls) {
+    for (const match of String(html || '').matchAll(INLINE_BASE64_IMG_RE)) {
+      if (match[1] && !found.includes(match[1])) found.push(match[1]);
+    }
+  }
+  return found;
+}
+const MAX_REFINE_IMAGES = 3;
 
 async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = '', grade = '', semester = '', syncVariant = true }) {
   const cleanInstruction = String(instruction || '').trim();
@@ -826,6 +837,8 @@ async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = 
 学生档案：${grade || '四年级'}${semester || '上册'}
 候选学科与错因字典：
 ${JSON.stringify(subjectDict)}
+
+题目原图已作为图片输入一并提供，请结合图片核对题干中的数字、选项与图形信息。
 
 当前已录入内容：
 ${JSON.stringify({
@@ -865,12 +878,26 @@ ${variantRule}
   ]
 }`;
 
-  const hasImg = Boolean(imageBase64);
-  const imageUrl = String(imageBase64 || '').startsWith('data:image/')
-    ? imageBase64
-    : `data:image/jpeg;base64,${imageBase64}`;
+  // 对齐 Web 端：优先用调用方传入的裁剪图，再从已录入富文本里补出内联配图，
+  // 保证详情页「AI 重新分析」这类没有裁剪草稿的场景也能让模型看到题目原图。
+  const inlineImages = collectInlineBase64Images(
+    currentMistake.question_md,
+    currentMistake.analysis_md,
+    ...(syncVariant ? [currentMistake.variant_question_md, currentMistake.variant_answer_md] : [])
+  );
+  const candidates = [imageBase64, ...inlineImages].filter(Boolean).map((url) =>
+    String(url).startsWith('data:image/') ? url : `data:image/jpeg;base64,${url}`);
+  const visionImages = [];
+  for (const url of candidates) {
+    if (!visionImages.includes(url)) visionImages.push(url);
+    if (visionImages.length >= MAX_REFINE_IMAGES) break;
+  }
+  const hasImg = visionImages.length > 0;
   const content = hasImg
-    ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }]
+    ? [
+        { type: 'text', text: prompt },
+        ...visionImages.map((url) => ({ type: 'image_url', image_url: { url } }))
+      ]
     : prompt;
 
   const raw = await callChatCompletion({

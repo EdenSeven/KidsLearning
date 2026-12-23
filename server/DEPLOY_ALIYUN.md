@@ -148,7 +148,8 @@ has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header ...
 - 结构化 JSON 抽取任务优先用**非思考 / 快模型**（`qwen-plus`、`hunyuan-turbos-latest`、`mimo-v2.6-flash`），更快更省，也不会把预算浪费在思考链上。
 - 推理模型 + 6000~12000 token 生成可能接近 **120 秒**超时上限（`server/s.yaml` 已由 60s 调整为 120s，与小程序 `wx.request` 对齐，改动后需 `s deploy -t server/s.yaml` 重新部署）；若频繁超时，请换模型而非继续加大预算。
 - **看到 `Function timed out after 60 seconds` 就是线上函数仍是 60s**，`s.yaml` 的 `timeout: 120` 没部署上去（或函数重建回滚）。报错里的秒数取自线上实际配置，不是本地文件。先 `s deploy -t server/s.yaml` 再验 `/api/health`。`/api/ai/chat`、`/api/ai-proxy` 的上游请求现已由 `AI_UPSTREAM_TIMEOUT_MS`（默认 110s，须小于函数 timeout）限时，超时返回 504 JSON 而非被 FC 硬杀。
-- **AI 纠错 prompt 不得携带内联 base64 配图**：两端 `refineMistakeWithAi` 已把 `<img src="data:image/...;base64,...">` 剥离成 `[题目配图]`；否则模型被迫原样回吐数万字符，`length` 截断 + 翻倍预算重试会稳定打满超时。配图由前端 `figMatch` 自动补回。
+- **AI 纠错的文本 prompt 不得携带内联 base64 配图，但图片必须作为视觉输入传入**：两端 `refineMistakeWithAi` 把 `<img src="data:image/...;base64,...">` 剥离成 `[题目配图]` 并禁止模型回吐 `<img>`/base64，同时用 `collectInlineBase64Images` 提取原图，以 `image_url` 视觉输入传给模型（最多 3 张、有图时 `modelType:'vision'`），由前端 `figMatch` 自动补回。否则模型被迫原样回吐数万字符，`length` 截断 + 翻倍预算重试会稳定打满超时；反过来只剥离不传图，模型就是在盲改题干。
+- **带图纠错需要支持图片输入的模型**：云端 profile 模式下 `model` 由客户端当前选中模型决定，若模型不支持 `image_url`，上游返回 400/422 时 Web 端会提示切换视觉模型（如 `qwen-vl-max` / `hunyuan-vision`）；服务端环境变量模式没有 `profileId` 时按 `modelType:'vision'` 使用 `AI_VISION_MODEL`。
 - `AI_PRESETS` 已内置 **腾讯 TokenHub** 模板（Web 端「选择常用厂商模板」/ 小程序「家庭与设置」），无需再手填 URL；模型名以控制台实际可用列表为准。
 
 ---
