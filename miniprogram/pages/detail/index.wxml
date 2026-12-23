@@ -236,6 +236,12 @@
       </view>
       <scroll-view class="modal-body" scroll-y="true">
         <view class="reanalyze-tip">说明哪里有误，AI 将重新校验题干、错因与解答，并完整保留原复习次数与掌握度。</view>
+        <view class="reanalyze-model-row" wx:if="{{hasAiModel}}">
+          <text class="reanalyze-model-label">纠错模型</text>
+          <picker mode="selector" range="{{modelLabels}}" value="{{modelIndex}}" disabled="{{reanalyzeLoading}}" bindchange="onModelPickerChange">
+            <view class="reanalyze-model-picker">{{modelLabels[modelIndex]}} <text class="arrow">▾</text></view>
+          </picker>
+        </view>
         <view class="chip-row">
           <view class="tutor-chip {{reanalyzeLoading ? 'disabled' : ''}}" data-prompt="请按当前题干重新分析错因、解题步骤与标准答案" bindtap="onPickReanalyzeChip">按当前题干重析</view>
           <view class="tutor-chip {{reanalyzeLoading ? 'disabled' : ''}}" data-prompt="当前解析或答案有误，请重新计算核对并给出正确步骤" bindtap="onPickReanalyzeChip">核对解析与答案</view>

@@ -928,6 +928,7 @@ function renderCapturePage() {
   const aiPill = document.getElementById('capture-ai-pill');
   aiPill.textContent = cfg.mode === 'api' ? '管理模型' : (cfg.mode === 'server' ? '云端托管' : '配置 API');
   populateModelProfileSelect(document.getElementById('capture-model-select'));
+  populateModelProfileSelect(document.getElementById('review-model-select'));
 
   setCaptureStage(state.captureStage);
 }
@@ -3205,6 +3206,8 @@ function openAiReanalyzeDialog(draftOverride = null) {
   const applyBtn = document.getElementById('btn-apply-ai-reanalyze');
   const runBtn = document.getElementById('btn-run-ai-reanalyze');
 
+  populateModelProfileSelect(document.getElementById('reanalyze-model-select'));
+
   if (instrEl) {
     instrEl.value = draftOverride ? '请按修改后的题干重新分析错因、解答步骤与标准答案' : '';
     instrEl.disabled = false;
@@ -3821,9 +3824,13 @@ function bindEvents() {
       store.selectAiModel(pid, rest.join('::'));
     }
     renderCurrentPage();
+    // 纠错对话框是独立 <dialog>，renderCurrentPage() 只重渲染页面内容区，需单独同步下拉
+    populateModelProfileSelect(document.getElementById('reanalyze-model-select'));
   };
   document.getElementById('capture-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
   document.getElementById('analytics-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
+  document.getElementById('reanalyze-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
+  document.getElementById('review-model-select').addEventListener('change', (e) => onQuickModelSwitch(e.target.value));
   document.getElementById('input-camera').addEventListener('change', (e) => {
     handleImageSelected(e.target.files?.[0]);
     e.target.value = '';

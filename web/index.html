@@ -43,8 +43,8 @@
   <link rel="shortcut icon" href="./assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/design-system.css?v=105">
-  <link rel="stylesheet" href="./css/app.css?v=105">
+  <link rel="stylesheet" href="./css/design-system.css?v=106">
+  <link rel="stylesheet" href="./css/app.css?v=106">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -460,6 +460,7 @@
             <!-- AI 纠错微调条 -->
             <div class="review-ai-fix-bar" id="review-ai-fix-bar">
               <span class="review-ai-fix-badge">AI 纠错</span>
+              <select id="review-model-select" class="select-minimal review-ai-fix-model" aria-label="切换纠错模型"></select>
               <input type="text" id="input-review-ai-fix" class="text-input review-ai-fix-input" placeholder="发现识别有误？输入纠错要求给 AI 修改（如：第2行数字应为 18；请重算标准答案）">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-review-ai-fix">发送纠错</button>
             </div>
@@ -1067,6 +1068,10 @@
         <p class="reanalyze-intro">
           说明哪里需要修正（如题干条件有误、解析算错了、或需要重判错因），AI 将重新校验题目、错因与解答。<strong>原复习次数与掌握度会被完整保留。</strong>
         </p>
+        <label class="form-field reanalyze-model-field">
+          <span>纠错模型（带图纠错建议选支持图片输入的模型）</span>
+          <select id="reanalyze-model-select" class="select-minimal select-wide" aria-label="切换纠错模型"></select>
+        </label>
         <div class="reanalyze-chip-row" id="reanalyze-quick-chips">
           <button type="button" class="reanalyze-chip" data-prompt="请按当前题干重新分析错因、解题步骤与标准答案">按当前题干重新分析</button>
           <button type="button" class="reanalyze-chip" data-prompt="当前解析或答案有误，请重新计算核对并给出清晰的分步解答">重新核对解析与答案</button>
@@ -1395,6 +1400,6 @@
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=105"></script>
+  <script type="module" src="./js/app.js?v=106"></script>
 </body>
 </html>

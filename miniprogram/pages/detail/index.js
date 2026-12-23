@@ -93,7 +93,13 @@ Page({
     reanalyzeElapsedSec: 0,
     reanalyzeProgressPct: 0,
     reanalyzePreview: null,
-    reanalyzeSource: null
+    reanalyzeSource: null,
+
+    // 纠错模型切换（与 capture 页同一份云端配置口径）
+    modelChoices: [], // [{ profileId, modelId, label }]
+    modelLabels: [],
+    modelIndex: 0,
+    hasAiModel: false
   },
 
   onUnload() {
@@ -109,6 +115,46 @@ Page({
     }
     this.setData({ mistakeId: id });
     this.loadDetail(id);
+    this._loadModelChoices();
+  },
+
+  async _loadModelChoices() {
+    try {
+      const cfg = await cloudStore.getAiConfig();
+      const profiles = (cfg && Array.isArray(cfg.profiles)) ? cfg.profiles : [];
+      const choices = [];
+      profiles.forEach((p) => {
+        const pid = getId(p);
+        const models = Array.isArray(p.models) ? p.models : [];
+        models.forEach((m) => {
+          if (m) choices.push({ profileId: pid, modelId: m, label: `${p.name || '模型配置'} · ${m}` });
+        });
+      });
+      const activeProfileId = (cfg && cfg.activeProfileId) || '';
+      const activeModelId = (cfg && (cfg.activeModelId || cfg.activeModel)) || '';
+      let idx = choices.findIndex((c) => c.profileId === activeProfileId && c.modelId === activeModelId);
+      if (idx < 0) idx = 0;
+      this.setData({
+        modelChoices: choices,
+        modelLabels: choices.map((c) => c.label),
+        modelIndex: idx,
+        hasAiModel: choices.length > 0
+      });
+    } catch (err) {
+      console.error('[detail] load model choices error:', err);
+    }
+  },
+
+  async onModelPickerChange(e) {
+    const idx = Number(e.detail.value) || 0;
+    const choice = this.data.modelChoices[idx];
+    if (!choice) return;
+    this.setData({ modelIndex: idx });
+    try {
+      await cloudStore.selectAiModel(choice.profileId, choice.modelId);
+    } catch (err) {
+      wx.showToast({ title: '切换模型失败', icon: 'none' });
+    }
   },
 
   async loadDetail(id) {
@@ -513,6 +559,7 @@ Page({
   onOpenReanalyzeModal() {
     const m = this.data.mistake;
     if (!m) return;
+    this._loadModelChoices();
     this.setData({
       showReanalyzeModal: true,
       reanalyzeSource: { ...m },

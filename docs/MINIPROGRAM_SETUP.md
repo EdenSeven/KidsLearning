@@ -205,6 +205,7 @@ const DEFAULT_FC_BASE_URL = 'https://zhicuozhixue.top';
 想让「识图用视觉模型、文本用便宜快模型」，分别设 `AI_VISION_MODEL=qwen-vl-max` 与 `AI_TEXT_MODEL=qwen-plus` 即可。
 
 **推荐操作**：日常切换走**设置页的模型 chip**（不重新部署、立即生效、全家同步）；只有要换厂商 / 换 Key / 改默认分层时才动 FC 环境变量。
+**纠错场景也能就地切换**：Web 详情页「AI 纠错与重新分析」对话框、核对页 AI 纠错条，以及小程序对应的重新分析弹窗 / 核对页，都挂了同一份配置档模型下拉（Web `onQuickModelSwitch`、小程序 `onModelPickerChange` 写回 `selectAiModel`），切完立即作用于本次纠错，带图纠错时可直接换到支持图片输入的模型。
 注意环境变量模式下，客户端 `model` 参数被服务端忽略，只按 `modelType` 二选一 —— 在设置页点模型 chip 不会改变实际调用的模型。
 
 **验证当前生效模型**：带 `X-Family-Token` 请求 `GET /api/auth/me`，返回里的 `aiModel` 即 FC 环境变量的 `textModel`；

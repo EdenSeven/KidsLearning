@@ -127,6 +127,19 @@
         <view class="section-tip">可直接修改任意字段</view>
       </view>
 
+      <view class="form-row" wx:if="{{hasAiModel}}">
+        <view class="row-label">纠错模型</view>
+        <picker
+          mode="selector"
+          range="{{modelLabels}}"
+          value="{{modelIndex}}"
+          disabled="{{refining}}"
+          bindchange="onModelPickerChange"
+        >
+          <view class="row-picker model-picker">{{modelLabels[modelIndex]}} <text class="arrow">▾</text></view>
+        </picker>
+      </view>
+
       <view class="ai-fix-bar">
         <input
           class="ai-fix-input"

@@ -2364,6 +2364,12 @@ dialog::backdrop {
   border-radius: 999px;
 }
 
+.review-ai-fix-model {
+  flex: 0 1 190px;
+  min-width: 0;
+  font-size: 12px;
+}
+
 .review-ai-fix-input {
   flex: 1;
   min-width: 0;
@@ -2374,6 +2380,10 @@ dialog::backdrop {
 @media (max-width: 640px) {
   .review-ai-fix-bar {
     flex-wrap: wrap;
+  }
+  .review-ai-fix-model {
+    flex: 1 1 100%;
+    max-width: none;
   }
   .review-ai-fix-input {
     width: 100%;
