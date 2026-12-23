@@ -64,6 +64,11 @@
 > 推理模型（`hy4-flash` / `deepseek-reasoner`）先吐 `reasoning_content` 再吐正文，60s 容易被截断；
 > 小程序 `wx.request` 的 AI 超时也统一设为 120s。
 
+> **排查「提交 AI 后没反应 / `Function timed out after 60 seconds`」**（2026-12-23）
+> 报错里的秒数是**线上函数当前超时**，不是 `s.yaml` 里写的值 —— 出现 60s 就说明 120s 从未部署上去（或函数被重建回滚）。先在项目根目录执行 `s deploy -t server/s.yaml`，再探 `/api/health` 确认。
+> 另一个高频放大器：AI 纠错（`refineMistakeWithAi`）曾把题干内嵌的 `<img src="data:image/...;base64,...">` 原图随 `JSON.stringify` 塞进 prompt，输出要求又让模型「保留 `<img>` 配图标签」→ 必须回吐数万字符 base64 → `finish_reason:'length'` → 自动翻倍预算重试 → 稳定打满超时。Web 与小程序两端现用 `stripInlineBase64Images` 换成 `[题目配图]` 占位符，原图由前端 `figMatch` 自动补回，不影响成图。
+> 服务端 `/api/ai/chat` 与 `/api/ai-proxy` 的上游请求现由 `AI_UPSTREAM_TIMEOUT_MS`（默认 110000ms，**必须小于函数 timeout**）限时，超时返回 **504 JSON `{error}`**，不再让 FC 硬杀函数、前端拿到非 JSON 错误页而「没反应」。
+
 ---
 
 ## 三、微信公众平台配置（必须，且只做一次）

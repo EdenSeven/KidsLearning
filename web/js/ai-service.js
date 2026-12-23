@@ -95,7 +95,16 @@ const MIN_JSON_OUTPUT_TOKENS = 6000;
 const MAX_OUTPUT_TOKENS = 12000;
 const REASONING_EMPTY_HINT = '推理模型把输出预算全部用于思考，未生成正文。已自动加大预算重试仍未成功，建议换用非思考模型（如 qwen-plus / hunyuan-turbos-latest）或缩小裁剪范围后重试';
 
-async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, timeoutMs = 60000, allowReasoningFallback = false }) {
+// 已录入题干可能内嵌 <img src="data:image/...;base64,...">（补裁原卷配图）。
+// 这串 base64 若随 JSON.stringify 进入纠错 prompt，既撑大输入，又会因输出要求「保留 <img>」
+// 逼模型原样回吐数万字符 → finish_reason:'length' → 自动翻倍预算重试 → 必然超时。
+// 前端两处纠错入口都有 figMatch 自动补回原图，这里只需换成轻量占位符。
+const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["']data:image\/[^"']+;base64,[^"']+["'][^>]*>/gi;
+function stripInlineBase64Images(html) {
+  return String(html || '').replace(INLINE_BASE64_IMG_RE, '[题目配图]');
+}
+
+async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text', messages, jsonMode = false, maxTokens = 1600, timeoutMs = 115000, allowReasoningFallback = false }) {
   const cfg = store.getAiConfig();
   const useProxy = cfg.mode === 'server' || (!apiKey && cfg.mode === 'api' && cfg.activeProfileId && store.syncEnabled);
   const endpoint = `${String(apiUrl || '').replace(/\/+$/, '')}/chat/completions`;
@@ -187,7 +196,12 @@ async function callOpenAICompatible({ apiUrl, apiKey, model, modelType = 'text',
     }
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      throw new Error(`API 返回错误 (${res.status})：${errText.slice(0, 180)}`);
+      let hint = errText.slice(0, 180);
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed?.error) hint = String(parsed.error).slice(0, 180);
+      } catch { /* 非 JSON 错误页（如 FC 超时）保留原文 */ }
+      throw new Error(`API 返回错误 (${res.status})：${hint}`);
     }
 
     const data = await res.json();
@@ -476,14 +490,14 @@ ${JSON.stringify({
   knowledge_point: currentMistake.knowledge_point,
   error_reason: currentMistake.error_reason,
   difficulty: currentMistake.difficulty,
-  question_md: currentMistake.question_md,
+  question_md: stripInlineBase64Images(currentMistake.question_md),
   wrong_note: currentMistake.wrong_note,
   standard_answers: currentMistake.standard_answers,
-  analysis_md: currentMistake.analysis_md,
+  analysis_md: stripInlineBase64Images(currentMistake.analysis_md),
   ...(syncVariant
     ? {
-        variant_question_md: currentMistake.variant_question_md,
-        variant_answer_md: currentMistake.variant_answer_md
+        variant_question_md: stripInlineBase64Images(currentMistake.variant_question_md),
+        variant_answer_md: stripInlineBase64Images(currentMistake.variant_answer_md)
       }
     : {})
 })}
@@ -493,7 +507,7 @@ ${cleanInstruction}
 
 输出要求：
 ${variantRule}
-2. 未被要求修改的字段尽量保持原样；若 question_md 中原有 <img> 配图标签，请保留。
+2. 未被要求修改的字段尽量保持原样；题干中若出现 [题目配图] 占位符请原样保留，不要输出任何 <img> 标签、data:image 或 base64 内容（原图由系统自动补回）。
 3. 必须严格输出包含以下字段的 JSON：
 {
   "subject_id": "匹配的 subject_id",

@@ -52,6 +52,8 @@ resources:
         AI_MODEL: ${env('AI_MODEL') || 'qwen-plus'}
         AI_TEXT_MODEL: ${env('AI_TEXT_MODEL') || ''}
         AI_VISION_MODEL: ${env('AI_VISION_MODEL') || ''}
+        # AI 上游响应限时（毫秒），必须小于函数 timeout；超时返回 504 JSON 而非被 FC 硬杀
+        AI_UPSTREAM_TIMEOUT_MS: ${env('AI_UPSTREAM_TIMEOUT_MS') || '110000'}
       triggers:
         - triggerName: httpTrigger
           triggerType: http

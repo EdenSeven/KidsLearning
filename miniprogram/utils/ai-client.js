@@ -797,6 +797,13 @@ ${qListText}
   };
 }
 
+// 同 Web 端：题干里内嵌的 <img src="data:image/...;base64,..."> 不能进纠错 prompt，
+// 否则文本模型要原样回吐数万字符 base64，必然 length 截断 + 加倍预算重试 → 超时。
+const INLINE_BASE64_IMG_RE = /<img\b[^>]*\bsrc=["']data:image\/[^"']+;base64,[^"']+["'][^>]*>/gi;
+function stripInlineBase64Images(html) {
+  return String(html || '').replace(INLINE_BASE64_IMG_RE, '[题目配图]');
+}
+
 async function refineMistakeWithAi({ currentMistake, instruction, imageBase64 = '', grade = '', semester = '', syncVariant = true }) {
   const cleanInstruction = String(instruction || '').trim();
   if (!cleanInstruction) {
@@ -826,14 +833,14 @@ ${JSON.stringify({
   knowledge_point: currentMistake.knowledge_point,
   error_reason: currentMistake.error_reason,
   difficulty: currentMistake.difficulty,
-  question_md: currentMistake.question_md,
+  question_md: stripInlineBase64Images(currentMistake.question_md),
   wrong_note: currentMistake.wrong_note,
   standard_answers: currentMistake.standard_answers,
-  analysis_md: currentMistake.analysis_md,
+  analysis_md: stripInlineBase64Images(currentMistake.analysis_md),
   ...(syncVariant
     ? {
-        variant_question_md: currentMistake.variant_question_md,
-        variant_answer_md: currentMistake.variant_answer_md
+        variant_question_md: stripInlineBase64Images(currentMistake.variant_question_md),
+        variant_answer_md: stripInlineBase64Images(currentMistake.variant_answer_md)
       }
     : {})
 })}

@@ -62,6 +62,25 @@ function getAiEnvConfig() {
   };
 }
 
+// AI 上游响应限时：必须小于 FC 函数 timeout（s.yaml 里 120s），否则函数被硬杀、
+// 前端只拿到非 JSON 的超时页，表现为「提交后没反应」。超时改为返回结构化 504 JSON。
+const AI_UPSTREAM_TIMEOUT_MS = (() => {
+  const n = Number(process.env.AI_UPSTREAM_TIMEOUT_MS);
+  return Number.isFinite(n) && n >= 10000 && n <= 115000 ? n : 110000;
+})();
+
+function fetchAiUpstream(url, options) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_UPSTREAM_TIMEOUT_MS);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+function isUpstreamTimeout(err) {
+  return err?.name === 'AbortError' || err?.name === 'TimeoutError';
+}
+
+const AI_UPSTREAM_TIMEOUT_MSG = `AI 上游模型响应超时（>${Math.round(AI_UPSTREAM_TIMEOUT_MS / 1000)}秒），建议换用更快的模型或稍后重试`;
+
 function safeEqualStr(a, b) {
   const bufA = Buffer.from(String(a || ''), 'utf8');
   const bufB = Buffer.from(String(b || ''), 'utf8');
@@ -439,7 +458,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     try {
-      const upstream = await fetch(`${ai.apiUrl}/chat/completions`, {
+      const upstream = await fetchAiUpstream(`${ai.apiUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -455,6 +474,7 @@ const server = http.createServer(async (req, res) => {
       });
       res.end(text);
     } catch (err) {
+      if (isUpstreamTimeout(err)) return replyJson(504, { error: AI_UPSTREAM_TIMEOUT_MSG });
       return replyJson(502, { error: `服务端 AI 请求失败：${err.message}` });
     }
     return;
@@ -474,7 +494,7 @@ const server = http.createServer(async (req, res) => {
       const headers = { 'Content-Type': 'application/json' };
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
-      const upstream = await fetch(targetUrl, {
+      const upstream = await fetchAiUpstream(targetUrl, {
         method,
         headers,
         body: method === 'GET' ? undefined : JSON.stringify(payload ?? {})
@@ -487,6 +507,7 @@ const server = http.createServer(async (req, res) => {
       });
       res.end(text);
     } catch (err) {
+      if (isUpstreamTimeout(err)) return replyJson(504, { error: AI_UPSTREAM_TIMEOUT_MSG });
       return replyJson(502, { error: err.message || '代理请求失败' });
     }
     return;
