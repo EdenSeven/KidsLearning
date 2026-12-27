@@ -6849,33 +6849,6 @@ body.is-user-role #btn-goto-ai-config {
   border: 1px solid color-mix(in srgb, var(--subj-science, #059669) 25%, transparent);
 }
 
-.science-grade-switch {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  gap: 2px;
-}
-
-.science-grade-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
-}
-
-.science-grade-btn.is-active {
-  background: var(--bg-card);
-  color: var(--subj-science, #059669);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-}
-
 .science-subtabs {
   display: inline-flex;
   align-self: flex-start;

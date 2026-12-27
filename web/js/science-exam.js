@@ -26,7 +26,6 @@ const TYPE_LABELS = {
 const state = {
   activeSubtab: 'exam', // 'exam' | 'keypoints' | 'history'
   selectedGrade: '4上',
-  manualGradeOverride: null,
   mode: 'unit_order',
   unitId: 'all',
   typeFilter: 'both',
@@ -488,7 +487,6 @@ function getChildSig(child) {
 export function resetScienceStateForChild(activeChild) {
   const resolved = resolveScienceGrade(activeChild);
   state.lastChildSig = getChildSig(activeChild);
-  state.manualGradeOverride = null;
   state.selectedGrade = resolved.grade;
   state.unitId = 'all';
   state.currentPaper = null;
@@ -1103,9 +1101,7 @@ export function renderSciencePage(activeChild) {
   }
 
   const resolved = resolveScienceGrade(child);
-  if (!state.manualGradeOverride) {
-    state.selectedGrade = resolved.grade;
-  }
+  state.selectedGrade = resolved.grade;
 
   const root = el('div', 'science-page');
 
@@ -1120,40 +1116,13 @@ export function renderSciencePage(activeChild) {
   const gradeLabel = SCIENCE_GRADE_LABELS[state.selectedGrade] || state.selectedGrade;
   const childName = child?.name || '未选择';
   const termSuffix = resolved.childTermLabel ? `（${resolved.childTermLabel}）` : '';
-  if (state.manualGradeOverride) {
-    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 已手动切换至 ${gradeLabel}`;
-  } else if (resolved.supported) {
+  if (resolved.supported) {
     matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 已匹配 ${gradeLabel}`;
   } else {
     matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 暂未收录该学期题库，当前预览 ${gradeLabel}`;
   }
   heroLeft.appendChild(matchBadge);
   hero.appendChild(heroLeft);
-
-  const gradeSwitch = el('div', 'science-grade-switch');
-  gradeSwitch.setAttribute('role', 'group');
-  gradeSwitch.setAttribute('aria-label', '切换科学年级');
-  [
-    { grade: '3上', label: '三年级上册' },
-    { grade: '4上', label: '四年级上册' }
-  ].forEach((opt) => {
-    const btn = el('button', `science-grade-btn${state.selectedGrade === opt.grade ? ' is-active' : ''}`, opt.label);
-    btn.type = 'button';
-    btn.addEventListener('click', () => {
-      if (state.selectedGrade === opt.grade) return;
-      state.manualGradeOverride = opt.grade;
-      state.selectedGrade = opt.grade;
-      state.unitId = 'all';
-      state.currentPaper = null;
-      state.userAnswers = {};
-      state.gradeResult = null;
-      const firstUnit = getUnitList(opt.grade)[0];
-      state.expandedUnits = firstUnit ? new Set([firstUnit.id]) : new Set();
-      rerender();
-    });
-    gradeSwitch.appendChild(btn);
-  });
-  hero.appendChild(gradeSwitch);
   root.appendChild(hero);
 
   // 三段子页签
