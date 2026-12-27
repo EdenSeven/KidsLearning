@@ -6,13 +6,18 @@ export const SCIENCE_GRADE_LABELS = {
 };
 
 export function resolveScienceGrade(child) {
-  const name = String(child?.name || '').trim();
-  if (name.includes('涵涵')) return { grade: '4上', matchedBy: 'name' };
-  if (name.includes('多多')) return { grade: '3上', matchedBy: 'name' };
-  const g = String(child?.current_grade || child?.grade || '');
-  if (g.includes('四') || g.includes('4')) return { grade: '4上', matchedBy: 'grade' };
-  if (g.includes('三') || g.includes('3')) return { grade: '3上', matchedBy: 'grade' };
-  return { grade: '4上', matchedBy: 'default' };
+  const rawGrade = String(child?.current_grade || child?.grade || '').trim();
+  const rawSem = String(child?.current_semester || child?.semester || '').trim();
+  const childTermLabel = `${rawGrade}${rawSem}`;
+  const isFirstTerm = !rawSem || rawSem.includes('上');
+
+  if (rawGrade.includes('四') || rawGrade.includes('4')) {
+    return { grade: '4上', supported: isFirstTerm, childTermLabel };
+  }
+  if (rawGrade.includes('三') || rawGrade.includes('3')) {
+    return { grade: '3上', supported: isFirstTerm, childTermLabel };
+  }
+  return { grade: '4上', supported: false, childTermLabel };
 }
 
 export const SCIENCE_CURRICULUM = {

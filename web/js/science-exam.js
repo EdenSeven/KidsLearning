@@ -35,7 +35,7 @@ const state = {
   userAnswers: {},
   gradeResult: null,
   expandedUnits: new Set(),
-  lastChildId: null
+  lastChildSig: null
 };
 
 let getActiveChildCallback = () => null;
@@ -478,9 +478,16 @@ export function initScienceModule(getActiveChildFn) {
   }
 }
 
+function getChildSig(child) {
+  const id = child?._id || '';
+  const grade = String(child?.current_grade || child?.grade || '').trim();
+  const sem = String(child?.current_semester || child?.semester || '').trim();
+  return `${id}|${grade}|${sem}`;
+}
+
 export function resetScienceStateForChild(activeChild) {
   const resolved = resolveScienceGrade(activeChild);
-  state.lastChildId = activeChild?._id || null;
+  state.lastChildSig = getChildSig(activeChild);
   state.manualGradeOverride = null;
   state.selectedGrade = resolved.grade;
   state.unitId = 'all';
@@ -1090,8 +1097,8 @@ export function renderSciencePage(activeChild) {
   if (!container) return;
 
   const child = getEffectiveChild(activeChild);
-  const childId = child?._id || null;
-  if (childId !== state.lastChildId) {
+  const childSig = getChildSig(child);
+  if (childSig !== state.lastChildSig) {
     resetScienceStateForChild(child);
   }
 
@@ -1111,10 +1118,14 @@ export function renderSciencePage(activeChild) {
 
   const matchBadge = el('span', 'science-match-badge');
   const gradeLabel = SCIENCE_GRADE_LABELS[state.selectedGrade] || state.selectedGrade;
+  const childName = child?.name || '未选择';
+  const termSuffix = resolved.childTermLabel ? `（${resolved.childTermLabel}）` : '';
   if (state.manualGradeOverride) {
-    matchBadge.textContent = `当前孩子：${child?.name || '未选择'} · 已手动切换至 ${gradeLabel}`;
+    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 已手动切换至 ${gradeLabel}`;
+  } else if (resolved.supported) {
+    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 已匹配 ${gradeLabel}`;
   } else {
-    matchBadge.textContent = `当前孩子：${child?.name || '未选择'} · 自动匹配 ${gradeLabel}`;
+    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 暂未收录该学期题库，当前预览 ${gradeLabel}`;
   }
   heroLeft.appendChild(matchBadge);
   hero.appendChild(heroLeft);
@@ -1123,8 +1134,8 @@ export function renderSciencePage(activeChild) {
   gradeSwitch.setAttribute('role', 'group');
   gradeSwitch.setAttribute('aria-label', '切换科学年级');
   [
-    { grade: '3上', label: '三上（多多）' },
-    { grade: '4上', label: '四上（涵涵）' }
+    { grade: '3上', label: '三年级上册' },
+    { grade: '4上', label: '四年级上册' }
   ].forEach((opt) => {
     const btn = el('button', `science-grade-btn${state.selectedGrade === opt.grade ? ' is-active' : ''}`, opt.label);
     btn.type = 'button';
