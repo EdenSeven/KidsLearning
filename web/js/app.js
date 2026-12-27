@@ -32,6 +32,11 @@ import {
   formatBytes,
   setupScratchpad
 } from './image-utils.js';
+import {
+  initScienceModule,
+  renderSciencePage,
+  resetScienceStateForChild
+} from './science-exam.js';
 
 const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
 const THEME_STORAGE_KEY = 'kids_learning_theme_v1';
@@ -40,6 +45,7 @@ const PAGE_TITLES = {
   mistakes: '错题本',
   analytics: 'AI 诊断',
   reports: '学情报表',
+  science: '科学模拟',
   children: '孩子管理',
   'ai-config': '大模型配置',
   settings: '系统设置',
@@ -227,6 +233,11 @@ function formatDate(ts) {
 }
 
 // ==================== 全局孩子切换 & 页面路由 ====================
+function getActiveChild() {
+  const children = store.getChildren();
+  return children.find((c) => c._id === state.currentChildId) || children[0] || null;
+}
+
 function syncGlobalChildSelects() {
   const children = store.getChildren();
   if (!children.some((c) => c._id === state.currentChildId)) {
@@ -339,6 +350,7 @@ function renderCurrentPage() {
   if (state.activePage === 'capture') renderCapturePage();
   if (state.activePage === 'analytics') renderAnalyticsPage();
   if (state.activePage === 'reports') renderReportsPage();
+  if (state.activePage === 'science') renderSciencePage(getActiveChild());
   if (state.activePage === 'practice') renderPracticePage();
   if (state.activePage === 'children') renderChildrenPage();
   if (state.activePage === 'ai-config') renderAiConfigPanel();
@@ -3580,6 +3592,7 @@ function applyTheme(theme, persist = true) {
 
 function bindEvents() {
   initDialogFallbacks();
+  initScienceModule(() => getActiveChild());
 
   const onChildChange = (newId) => {
     state.currentChildId = newId;
@@ -3588,6 +3601,7 @@ function bindEvents() {
     state.mistakesChapterId = '';
     state.mistakesReason = '';
     state.practiceSelectedIds.clear();
+    resetScienceStateForChild(getActiveChild());
     renderCurrentPage();
   };
   document.getElementById('global-child-select').addEventListener('change', (e) => onChildChange(e.target.value));

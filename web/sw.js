@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kids-mistakes-v106';
+const CACHE_NAME = 'kids-mistakes-v107';
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,9 @@ const ASSETS = [
   './js/richtext.js',
   './js/ai-service.js',
   './js/image-utils.js',
-  './js/app.js?v=106'
+  './js/science-data.js',
+  './js/science-exam.js',
+  './js/app.js?v=107'
 ];
 
 self.addEventListener('install', (event) => {
