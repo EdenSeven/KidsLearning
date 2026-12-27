@@ -6,7 +6,7 @@ import {
   DEFAULT_CHAPTERS,
   DEFAULT_MISTAKES,
   DEFAULT_AI_REPORTS
-} from './seed-data.js';
+} from './seed-data.js?v=111';
 
 const STORAGE_KEY = 'kids_learning_mistakes_db_v1';
 const SYNC_KEY = 'kids_learning_sync_cfg_v1';
@@ -22,7 +22,8 @@ function createInitialDb() {
     subjects: clone(DEFAULT_SUBJECTS),
     chapters: clone(DEFAULT_CHAPTERS),
     mistakes: clone(DEFAULT_MISTAKES),
-    ai_reports: clone(DEFAULT_AI_REPORTS)
+    ai_reports: clone(DEFAULT_AI_REPORTS),
+    science_history: []
   };
 }
 
@@ -113,6 +114,53 @@ class MistakeStore {
     if (!Array.isArray(parsed.papers)) {
       parsed.papers = [];
       changed = true;
+    }
+    if (!Array.isArray(parsed.science_history)) {
+      parsed.science_history = [];
+      try {
+        const legacyRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('kids_science_history_v1') : null;
+        if (legacyRaw) {
+          const legacyMap = JSON.parse(legacyRaw);
+          if (legacyMap && typeof legacyMap === 'object') {
+            for (const [childId, entries] of Object.entries(legacyMap)) {
+              if (!Array.isArray(entries)) continue;
+              for (const e of entries) {
+                if (!e || typeof e !== 'object') continue;
+                const ts = Number(e.ts || Date.now());
+                parsed.science_history.push({
+                  _id: e.id || `sh_${e.ts || Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  child_id: childId === '__default__' ? '' : childId,
+                  ts,
+                  created_at: ts,
+                  updated_at: ts,
+                  grade: e.grade,
+                  mode: e.mode,
+                  title: e.title,
+                  total: Number(e.total || 0),
+                  correctCount: Number(e.correctCount || 0),
+                  score: Number(e.score || 0),
+                  wrongIds: Array.isArray(e.wrongIds) ? [...e.wrongIds] : []
+                });
+              }
+            }
+          }
+        }
+      } catch {}
+      changed = true;
+    }
+    if (
+      Array.isArray(parsed.subjects) &&
+      !parsed.subjects.some((s) => s && (s._id === 'sub_science' || s.name === '科学')) &&
+      (
+        (parsed.mistakes || []).some((m) => m && m.subject_id === 'sub_science') ||
+        (parsed.subjects.length === 3 && parsed.subjects.every((s) => s && ['sub_math', 'sub_chinese', 'sub_english'].includes(s._id)))
+      )
+    ) {
+      const sciDef = defaultSubjMap.get('sub_science');
+      if (sciDef) {
+        parsed.subjects.push(clone(sciDef));
+        changed = true;
+      }
     }
 
     for (const s of parsed.subjects || []) {
@@ -437,7 +485,7 @@ class MistakeStore {
       const remote = this._migrateIfNeeded(json.data);
       const local = this.db;
       const ts = (o) => Number(o?.updated_at || o?.created_at || 0) || 0;
-      for (const key of ['children', 'subjects', 'chapters', 'mistakes', 'ai_reports', 'papers']) {
+      for (const key of ['children', 'subjects', 'chapters', 'mistakes', 'ai_reports', 'papers', 'science_history']) {
         if (!Array.isArray(remote[key])) remote[key] = [];
         if (!Array.isArray(local[key])) continue;
         const byId = new Map(remote[key].map((x) => [x._id, x]));
@@ -764,6 +812,23 @@ class MistakeStore {
       sort: maxSort + 1,
       knowledge_points: ['综合知识点'],
       error_reasons: ['概念/算理不清', '审题/读图遗漏', '计算/笔误']
+    };
+    this.db.subjects.push(subj);
+    this._save();
+    return subj;
+  }
+
+  ensureScienceSubject() {
+    const existing = this.db.subjects.find((s) => s._id === 'sub_science' || s.name === '科学');
+    if (existing) return existing;
+    const def = DEFAULT_SUBJECTS.find((s) => s._id === 'sub_science');
+    const maxSort = this.db.subjects.reduce((m, s) => Math.max(m, s.sort || 0), 0);
+    const subj = {
+      _id: 'sub_science',
+      name: '科学',
+      sort: maxSort + 1,
+      knowledge_points: def ? [...def.knowledge_points] : ['研究土壤', '固体和液体', '地球上的水体', '空气的性质', '材料的演变', '动物大家族', '物体的运动', '简单电路', '光与影', '研究磁铁', '像工程师那样'],
+      error_reasons: def ? [...def.error_reasons] : ['科学概念混淆', '实验现象/结论记错', '审题遗漏关键词', '生活应用判断偏差']
     };
     this.db.subjects.push(subj);
     this._save();
@@ -1304,6 +1369,52 @@ class MistakeStore {
   deletePaper(paperId) {
     if (!Array.isArray(this.db.papers)) return;
     this.db.papers = this.db.papers.filter((p) => p._id !== paperId);
+    this._save();
+  }
+
+  // ==================== 科学模拟练习历史（云端同步） ====================
+  getScienceHistory(childId) {
+    const cid = childId || '';
+    return (this.db.science_history || [])
+      .filter((r) => r && r.child_id === cid && r.deleted !== true)
+      .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+  }
+
+  addScienceHistory(entry = {}) {
+    if (!Array.isArray(this.db.science_history)) this.db.science_history = [];
+    const ts = Number(entry.ts || Date.now());
+    const record = {
+      _id: entry._id || `sh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      child_id: entry.child_id || '',
+      ts,
+      created_at: ts,
+      updated_at: ts,
+      grade: entry.grade,
+      mode: entry.mode,
+      title: entry.title,
+      total: Number(entry.total || 0),
+      correctCount: Number(entry.correctCount || 0),
+      score: Number(entry.score || 0),
+      wrongIds: Array.isArray(entry.wrongIds) ? [...entry.wrongIds] : []
+    };
+    this.db.science_history.unshift(record);
+    const keepForChild = new Set(
+      this.db.science_history
+        .filter((r) => r && r.child_id === record.child_id)
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+        .slice(0, 30)
+    );
+    this.db.science_history = this.db.science_history.filter(
+      (r) => r && (r.child_id !== record.child_id || keepForChild.has(r))
+    );
+    this._save();
+    return record;
+  }
+
+  clearScienceHistory(childId) {
+    const cid = childId || '';
+    if (!Array.isArray(this.db.science_history)) this.db.science_history = [];
+    this.db.science_history = this.db.science_history.filter((r) => r && r.child_id !== cid);
     this._save();
   }
 }

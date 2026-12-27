@@ -44,7 +44,7 @@
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/design-system.css?v=106">
-  <link rel="stylesheet" href="./css/app.css?v=109">
+  <link rel="stylesheet" href="./css/app.css?v=111">
 </head>
 <body>
   <!-- 家庭空间锁屏解锁页（启用双口令门禁且未认证时显示） -->
@@ -1410,9 +1410,15 @@
     </form>
   </dialog>
 
+  <!-- ==================== 弹窗 10: 科学模拟成绩与卡通鼓励弹窗 ==================== -->
+  <dialog id="dialog-science-result" class="modal-dialog modal-lg science-result-dialog" aria-labelledby="science-result-modal-title"></dialog>
+
+  <!-- ==================== 弹窗 11: 科学模拟出题配置弹窗 ==================== -->
+  <dialog id="dialog-science-config" class="modal-dialog modal-md science-config-dialog" aria-labelledby="science-config-modal-title"></dialog>
+
   <div id="progress-toast" class="progress-toast" role="status" aria-live="polite" hidden></div>
   <div id="print-mount" class="print-only-mount" aria-hidden="true"></div>
 
-  <script type="module" src="./js/app.js?v=109"></script>
+  <script type="module" src="./js/app.js?v=111"></script>
 </body>
 </html>
