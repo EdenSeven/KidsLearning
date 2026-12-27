@@ -61,6 +61,9 @@ Page({
     mistakeId: '',
     mistake: null,
     subjectName: '未分类',
+    children: [],
+    childLabels: [],
+    childName: '',
 
     activeTab: 'origin', // 'origin' | 'variant' | 'tutor'
     showVariantAnswer: false,
@@ -76,7 +79,9 @@ Page({
     stickerImagePath: '',
 
     showEditModal: false,
+    editChildIndex: 0,
     editForm: {
+      child_id: '',
       knowledge_point: '',
       error_reason: '',
       wrong_note: '',
@@ -160,9 +165,10 @@ Page({
   async loadDetail(id) {
     this.setData({ loading: true });
     try {
-      const [mistake, subjects] = await Promise.all([
+      const [mistake, subjects, children] = await Promise.all([
         cloudStore.getMistakeById(id),
-        cloudStore.getSubjects()
+        cloudStore.getSubjects(),
+        cloudStore.getChildren()
       ]);
 
       if (!mistake) {
@@ -174,6 +180,15 @@ Page({
       const subj = (Array.isArray(subjects) ? subjects : []).find((s) => getId(s) === sid);
       const subjectName = (subj && subj.name) || mistake.subject_name || '未分类';
 
+      const safeChildren = Array.isArray(children) ? children : [];
+      const childLabels = safeChildren.map((c) => {
+        const grade = c.grade || c.current_grade || '';
+        const semester = c.semester || c.current_semester || '';
+        return `${c.name}${grade ? ` · ${grade}${semester}` : ''}`;
+      });
+      const matchedChild = safeChildren.find((c) => getId(c) === mistake.child_id);
+      const childName = (matchedChild && matchedChild.name) || '';
+
       this.setData({
         loading: false,
         mistake: {
@@ -184,7 +199,10 @@ Page({
           variantQuestionHtml: richText.toRichHtml(mistake.variant_question_md || ''),
           variantAnswerHtml: richText.toRichHtml(mistake.variant_answer_md || '')
         },
-        subjectName
+        subjectName,
+        children: safeChildren,
+        childLabels,
+        childName
       });
     } catch (err) {
       console.error('[detail] loadDetail error:', err);
@@ -488,9 +506,15 @@ Page({
   onOpenEditModal() {
     const m = this.data.mistake;
     if (!m) return;
+    const children = this.data.children || [];
+    const foundChildIdx = children.findIndex((c) => getId(c) === m.child_id);
+    const editChildIndex = foundChildIdx >= 0 ? foundChildIdx : 0;
+    const selectedChildId = foundChildIdx >= 0 ? getId(children[foundChildIdx]) : (m.child_id || '');
     this.setData({
       showEditModal: true,
+      editChildIndex,
       editForm: {
+        child_id: selectedChildId,
         knowledge_point: m.knowledge_point || '',
         error_reason: m.error_reason || '',
         wrong_note: m.wrong_note || '',
@@ -498,6 +522,16 @@ Page({
         analysis_md: m.analysis_md || '',
         standard_answers_text: formatStandardAnswers(m.standard_answers)
       }
+    });
+  },
+
+  onEditChildChange(e) {
+    const idx = Number(e.detail.value || 0);
+    const picked = (this.data.children || [])[idx];
+    if (!picked) return;
+    this.setData({
+      editChildIndex: idx,
+      'editForm.child_id': getId(picked)
     });
   },
 
@@ -523,6 +557,9 @@ Page({
       analysis_md: String(f.analysis_md || '').trim(),
       standard_answers: parseStandardAnswers(f.standard_answers_text)
     };
+    if (f.child_id) {
+      patch.child_id = f.child_id;
+    }
     try {
       await cloudStore.updateMistake(this.data.mistakeId, patch);
       this.setData({ showEditModal: false });
@@ -539,6 +576,7 @@ Page({
     const f = this.data.editForm;
     const draft = {
       ...m,
+      child_id: f.child_id || m.child_id,
       knowledge_point: String(f.knowledge_point || '').trim() || m.knowledge_point,
       error_reason: String(f.error_reason || '').trim() || m.error_reason,
       wrong_note: String(f.wrong_note || '').trim(),

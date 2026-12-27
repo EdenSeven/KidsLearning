@@ -12,6 +12,7 @@
       <view class="meta-top">
         <view class="meta-tags">
           <text class="tag primary">{{subjectName}}</text>
+          <text class="tag neutral" wx:if="{{childName}}">{{childName}}</text>
           <text class="tag neutral" wx:if="{{mistake.difficulty}}">{{mistake.difficulty}}</text>
           <text class="tag mastered" wx:if="{{mistake.status === 'mastered'}}">已攻克</text>
           <text class="tag warn" wx:else>待攻克</text>
@@ -192,6 +193,15 @@
         <text class="modal-close" bindtap="onCloseEditModal">✕</text>
       </view>
       <scroll-view class="modal-body" scroll-y="true">
+        <view class="field-item" wx:if="{{children.length > 0}}">
+          <view class="field-label">归属孩子</view>
+          <picker mode="selector" range="{{childLabels}}" value="{{editChildIndex}}" bindchange="onEditChildChange">
+            <view class="field-picker">
+              <text class="field-picker-text">{{childLabels[editChildIndex] || '请选择孩子'}}</text>
+              <text class="field-picker-arrow">▾</text>
+            </view>
+          </picker>
+        </view>
         <view class="field-item">
           <view class="field-label">知识点</view>
           <input class="field-input" value="{{editForm.knowledge_point}}" data-field="knowledge_point" bindinput="onEditFieldInput" placeholder="如：小数乘法 / 归一问题" />
