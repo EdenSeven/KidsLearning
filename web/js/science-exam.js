@@ -1650,48 +1650,47 @@ function renderExamSubtab(activeChild) {
   const wrap = el('div', 'science-exam-wrap');
   const unitMap = getUnitMap(state.selectedGrade);
 
-  // 1. 简洁双模式入口栏
-  const entryBar = el('div', 'science-entry-bar');
-
-  const unitEntryBtn = el('button', 'science-entry-card is-unit');
-  unitEntryBtn.type = 'button';
-  unitEntryBtn.id = 'btn-science-open-unit-config';
-  unitEntryBtn.append(
-    el('span', 'science-entry-icon', '📚'),
-    (() => {
-      const textWrap = el('span', 'science-entry-text');
-      textWrap.append(
-        el('strong', 'science-entry-title', '按单元复习'),
-        el('span', 'science-entry-desc', '自选 1 个或多个单元 · 题型 · 题量 · 顺序')
-      );
-      return textWrap;
-    })(),
-    el('span', 'science-entry-arrow', '›')
-  );
-  unitEntryBtn.addEventListener('click', () => openScienceConfigModal('unit'));
-
-  const compEntryBtn = el('button', 'science-entry-card is-comp');
-  compEntryBtn.type = 'button';
-  compEntryBtn.id = 'btn-science-open-comp-config';
-  compEntryBtn.append(
-    el('span', 'science-entry-icon', '🎯'),
-    (() => {
-      const textWrap = el('span', 'science-entry-text');
-      textWrap.append(
-        el('strong', 'science-entry-title', '综合复习'),
-        el('span', 'science-entry-desc', '全册均衡模拟期末卷 · 自选题量与题型')
-      );
-      return textWrap;
-    })(),
-    el('span', 'science-entry-arrow', '›')
-  );
-  compEntryBtn.addEventListener('click', () => openScienceConfigModal('comprehensive'));
-
-  entryBar.append(unitEntryBtn, compEntryBtn);
-  wrap.appendChild(entryBar);
-
-  // 2. 试卷区域
+  // 1. 仅在未出卷时显示双模式入口栏，避免做题期间误触
   if (!state.currentPaper) {
+    const entryBar = el('div', 'science-entry-bar');
+
+    const unitEntryBtn = el('button', 'science-entry-card is-unit');
+    unitEntryBtn.type = 'button';
+    unitEntryBtn.id = 'btn-science-open-unit-config';
+    unitEntryBtn.append(
+      el('span', 'science-entry-icon', '📚'),
+      (() => {
+        const textWrap = el('span', 'science-entry-text');
+        textWrap.append(
+          el('strong', 'science-entry-title', '按单元复习'),
+          el('span', 'science-entry-desc', '自选 1 个或多个单元 · 题型 · 题量 · 顺序')
+        );
+        return textWrap;
+      })(),
+      el('span', 'science-entry-arrow', '›')
+    );
+    unitEntryBtn.addEventListener('click', () => openScienceConfigModal('unit'));
+
+    const compEntryBtn = el('button', 'science-entry-card is-comp');
+    compEntryBtn.type = 'button';
+    compEntryBtn.id = 'btn-science-open-comp-config';
+    compEntryBtn.append(
+      el('span', 'science-entry-icon', '🎯'),
+      (() => {
+        const textWrap = el('span', 'science-entry-text');
+        textWrap.append(
+          el('strong', 'science-entry-title', '综合复习'),
+          el('span', 'science-entry-desc', '全册均衡模拟期末卷 · 自选题量与题型')
+        );
+        return textWrap;
+      })(),
+      el('span', 'science-entry-arrow', '›')
+    );
+    compEntryBtn.addEventListener('click', () => openScienceConfigModal('comprehensive'));
+
+    entryBar.append(unitEntryBtn, compEntryBtn);
+    wrap.appendChild(entryBar);
+
     const emptyCard = el('div', 'card science-empty-card');
     emptyCard.appendChild(el('h3', 'science-empty-title', `准备好了吗？开始 ${SCIENCE_GRADE_LABELS[state.selectedGrade]} 科学练习`));
     emptyCard.appendChild(el('p', 'science-empty-desc', '无需联网、无需配置 AI，点击上方「按单元复习」或「综合复习」即可弹窗自选范围与题量，自动判分并支持打印。'));
@@ -1699,12 +1698,29 @@ function renderExamSubtab(activeChild) {
     return wrap;
   }
 
+  // 2. 试卷区域
   const paper = state.currentPaper;
   const paperCard = el('div', 'card science-paper-card');
 
   // 试卷顶栏
   const paperBar = el('div', 'science-paper-bar');
   const paperTitleWrap = el('div', 'science-paper-title-wrap');
+  const backModesBtn = el('button', 'btn btn-ghost btn-sm', '← 重新组卷');
+  backModesBtn.type = 'button';
+  backModesBtn.id = 'btn-science-back-to-modes';
+  backModesBtn.addEventListener('click', () => {
+    if (countAnswered() > 0 && !state.gradeResult) {
+      if (!window.confirm('当前试卷已有作答记录，确定返回重新选择复习模式吗？')) {
+        return;
+      }
+    }
+    state.currentPaper = null;
+    state.userAnswers = {};
+    state.gradeResult = null;
+    state.lastSaveToast = '';
+    rerender();
+  });
+  paperTitleWrap.appendChild(backModesBtn);
   paperTitleWrap.appendChild(el('h3', 'science-paper-title', paper.title));
   const progressBadge = el('span', 'science-progress-badge', `已答 ${countAnswered()} / ${paper.questions.length}`);
   progressBadge.id = 'science-progress-badge';
