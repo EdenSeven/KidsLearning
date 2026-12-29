@@ -36,7 +36,7 @@ import {
   initScienceModule,
   renderSciencePage,
   resetScienceStateForChild
-} from './science-exam.js?v=113';
+} from './science-exam.js?v=114';
 
 const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
 const THEME_STORAGE_KEY = 'kids_learning_theme_v1';

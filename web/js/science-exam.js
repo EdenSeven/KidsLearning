@@ -1767,51 +1767,68 @@ function renderExamSubtab(activeChild) {
   const wrap = el('div', 'science-exam-wrap');
   const unitMap = getUnitMap(state.selectedGrade);
 
-  // 1. 仅在未出卷时显示双模式入口栏，避免做题期间误触
+  // 1. 仅在未出卷时显示双模式入口栏 + 轻量特性条，避免做题期间误触
   if (!state.currentPaper) {
     const entryBar = el('div', 'science-entry-bar');
 
     const unitEntryBtn = el('button', 'science-entry-card is-unit');
     unitEntryBtn.type = 'button';
     unitEntryBtn.id = 'btn-science-open-unit-config';
-    unitEntryBtn.append(
-      el('span', 'science-entry-icon', '📚'),
-      (() => {
-        const textWrap = el('span', 'science-entry-text');
-        textWrap.append(
-          el('strong', 'science-entry-title', '按单元复习'),
-          el('span', 'science-entry-desc', '自选 1 个或多个单元 · 题型 · 题量 · 顺序')
-        );
-        return textWrap;
-      })(),
-      el('span', 'science-entry-arrow', '›')
+    const unitTop = el('div', 'science-entry-top');
+    const unitIcon = el('span', 'science-entry-icon', '📚');
+    unitIcon.setAttribute('aria-hidden', 'true');
+    unitTop.append(unitIcon, el('span', 'science-entry-tag', '精准查漏'));
+
+    const unitText = el('div', 'science-entry-text');
+    unitText.append(
+      el('strong', 'science-entry-title', '按单元复习'),
+      el('span', 'science-entry-desc', '自选 1 个或多个单元，自由搭配题型、题量与出题顺序')
     );
+
+    const unitFooter = el('div', 'science-entry-footer');
+    const unitArrow = el('span', 'science-entry-arrow', '→');
+    unitArrow.setAttribute('aria-hidden', 'true');
+    unitFooter.append(el('span', 'science-entry-cta', '开始组卷'), unitArrow);
+
+    unitEntryBtn.append(unitTop, unitText, unitFooter);
     unitEntryBtn.addEventListener('click', () => openScienceConfigModal('unit'));
 
     const compEntryBtn = el('button', 'science-entry-card is-comp');
     compEntryBtn.type = 'button';
     compEntryBtn.id = 'btn-science-open-comp-config';
-    compEntryBtn.append(
-      el('span', 'science-entry-icon', '🎯'),
-      (() => {
-        const textWrap = el('span', 'science-entry-text');
-        textWrap.append(
-          el('strong', 'science-entry-title', '综合复习'),
-          el('span', 'science-entry-desc', '全册均衡模拟期末卷 · 自选题量与题型')
-        );
-        return textWrap;
-      })(),
-      el('span', 'science-entry-arrow', '›')
+    const compTop = el('div', 'science-entry-top');
+    const compIcon = el('span', 'science-entry-icon', '🎯');
+    compIcon.setAttribute('aria-hidden', 'true');
+    compTop.append(compIcon, el('span', 'science-entry-tag is-amber', '期末仿真'));
+
+    const compText = el('div', 'science-entry-text');
+    compText.append(
+      el('strong', 'science-entry-title', '综合复习'),
+      el('span', 'science-entry-desc', '覆盖全册知识点，均衡模拟期末试卷，支持自选题量与题型')
     );
+
+    const compFooter = el('div', 'science-entry-footer');
+    const compArrow = el('span', 'science-entry-arrow', '→');
+    compArrow.setAttribute('aria-hidden', 'true');
+    compFooter.append(el('span', 'science-entry-cta', '生成模拟卷'), compArrow);
+
+    compEntryBtn.append(compTop, compText, compFooter);
     compEntryBtn.addEventListener('click', () => openScienceConfigModal('comprehensive'));
 
     entryBar.append(unitEntryBtn, compEntryBtn);
     wrap.appendChild(entryBar);
 
-    const emptyCard = el('div', 'card science-empty-card');
-    emptyCard.appendChild(el('h3', 'science-empty-title', `准备好了吗？开始 ${SCIENCE_GRADE_LABELS[state.selectedGrade]} 科学练习`));
-    emptyCard.appendChild(el('p', 'science-empty-desc', '无需联网、无需配置 AI，点击上方「按单元复习」或「综合复习」即可弹窗自选范围与题量，自动判分并支持打印。'));
-    wrap.appendChild(emptyCard);
+    const featureStrip = el('div', 'science-feature-strip');
+    [
+      '无需联网或配置 AI，打开即练',
+      '交卷自动判分，错题一目了然',
+      '支持 A4 排版打印纸质练习卷'
+    ].forEach((txt) => {
+      const item = el('div', 'science-feature-item');
+      item.append(el('span', 'science-feature-dot'), el('span', '', txt));
+      featureStrip.appendChild(item);
+    });
+    wrap.appendChild(featureStrip);
     return wrap;
   }
 
@@ -2360,23 +2377,22 @@ export function renderSciencePage(activeChild) {
   const root = el('div', 'science-page');
 
   // 顶部标题与年级匹配栏
-  const hero = el('header', 'science-hero');
-  const heroLeft = el('div', 'science-hero-left');
+  const hero = el('header', 'page-header science-page-header');
+  const titleGroup = el('div', 'science-title-group');
   const heading = el('h1', 'page-title', '科学模拟');
   heading.id = 'science-heading';
-  heroLeft.appendChild(heading);
+  titleGroup.appendChild(heading);
 
   const matchBadge = el('span', 'science-match-badge');
   const gradeLabel = SCIENCE_GRADE_LABELS[state.selectedGrade] || state.selectedGrade;
-  const childName = child?.name || '未选择';
-  const termSuffix = resolved.childTermLabel ? `（${resolved.childTermLabel}）` : '';
   if (resolved.supported) {
-    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 已匹配 ${gradeLabel}`;
+    matchBadge.textContent = gradeLabel;
   } else {
-    matchBadge.textContent = `当前孩子：${childName}${termSuffix} · 暂未收录该学期题库，当前预览 ${gradeLabel}`;
+    matchBadge.textContent = `预览 · ${gradeLabel}`;
   }
-  heroLeft.appendChild(matchBadge);
-  hero.appendChild(heroLeft);
+  titleGroup.appendChild(matchBadge);
+  hero.appendChild(titleGroup);
+  hero.appendChild(el('span', 'science-offline-hint', '离线题库已就绪 · 自动判分可打印'));
   root.appendChild(hero);
 
   // 三段子页签
