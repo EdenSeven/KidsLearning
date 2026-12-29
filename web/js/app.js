@@ -36,7 +36,7 @@ import {
   initScienceModule,
   renderSciencePage,
   resetScienceStateForChild
-} from './science-exam.js?v=112';
+} from './science-exam.js?v=113';
 
 const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
 const THEME_STORAGE_KEY = 'kids_learning_theme_v1';
@@ -318,6 +318,9 @@ function switchPage(pageName) {
   state.activePage = pageName;
   document.getElementById('mobile-page-title').textContent = PAGE_TITLES[pageName] || '知错智学';
   document.querySelector('.app-shell')?.classList.toggle('is-detail-fullscreen', pageName === 'detail');
+  if (pageName !== 'science') {
+    document.body.classList.remove('is-science-exam-fullscreen');
+  }
 
   const navPage = pageName === 'detail' ? state.detailReturnPage || 'mistakes' : pageName;
   document.querySelectorAll('.nav-btn').forEach((btn) => {
