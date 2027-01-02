@@ -1,6 +1,6 @@
 // 主应用控制器：AI 自动识科与知识点分类、深度诊断分析、举一反三与可配置大模型引擎
 
-import { store } from './store.js?v=115';
+import { store } from './store.js?v=116';
 import {
   renderRichContent,
   richContentToPlainSummary,
@@ -22,7 +22,7 @@ import {
   askMistakeTutor,
   gradePaperImage,
   extractStandardAnswers
-} from './ai-service.js?v=115';
+} from './ai-service.js?v=116';
 import {
   compressImageFile,
   rotateDataUrl90,
@@ -36,7 +36,7 @@ import {
   initScienceModule,
   renderSciencePage,
   resetScienceStateForChild
-} from './science-exam.js?v=115';
+} from './science-exam.js?v=116';
 
 const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
 const THEME_STORAGE_KEY = 'kids_learning_theme_v1';

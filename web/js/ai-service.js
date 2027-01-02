@@ -1,6 +1,6 @@
 // 可配置 AI 服务引擎：支持直连 OpenAI 兼容大模型 API 与本地免 Key 演示模式
 
-import { store } from './store.js?v=115';
+import { store } from './store.js?v=116';
 
 // GitHub Pages 等纯静态站点无法在浏览器里直连第三方大模型 API：
 // 带 Authorization 的请求必然触发 CORS 预检，而多数大模型网关不返回 Access-Control-Allow-Origin。

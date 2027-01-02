@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kids-mistakes-v115';
+const CACHE_NAME = 'kids-mistakes-v116';
 const ASSETS = [
   './',
   './index.html',
@@ -15,16 +15,16 @@ const ASSETS = [
   './assets/themes/theme-warm.png',
   './assets/themes/theme-mint.png',
   './assets/themes/theme-dark.png',
-  './js/seed-data.js?v=115',
-  './js/store.js?v=115',
+  './js/seed-data.js?v=116',
+  './js/store.js?v=116',
   './js/markdown.js',
   './js/math-tools.js',
   './js/richtext.js',
-  './js/ai-service.js?v=115',
+  './js/ai-service.js?v=116',
   './js/image-utils.js',
-  './js/science-data.js?v=115',
-  './js/science-exam.js?v=115',
-  './js/app.js?v=115'
+  './js/science-data.js?v=116',
+  './js/science-exam.js?v=116',
+  './js/app.js?v=116'
 ];
 
 self.addEventListener('install', (event) => {

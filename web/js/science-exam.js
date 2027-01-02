@@ -5,7 +5,7 @@ import {
   SCIENCE_QUESTIONS,
   SCIENCE_GRADE_LABELS,
   resolveScienceGrade
-} from './science-data.js?v=115';
+} from './science-data.js?v=116';
 
 const HISTORY_STORAGE_KEY = 'kids_science_history_v1';
 const SOUND_STORAGE_KEY = 'kids_science_sound_v1';
@@ -2082,9 +2082,11 @@ function renderExamSubtab(activeChild) {
   // 试卷顶栏（精简防误触）
   const paperBar = el('div', 'science-paper-bar');
   const paperTitleWrap = el('div', 'science-paper-title-wrap');
-  const backModesBtn = el('button', 'btn btn-secondary btn-sm science-exit-btn', '← 退出答题');
+  const backModesBtn = el('button', 'science-exit-btn');
   backModesBtn.type = 'button';
   backModesBtn.id = 'btn-science-back-to-modes';
+  backModesBtn.setAttribute('aria-label', '退出答题');
+  backModesBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>退出答题</span>';
   backModesBtn.addEventListener('click', async () => {
     if (!isGraded && countAnswered() > 0 && confirmDialogCallback) {
       const ok = await confirmDialogCallback({
@@ -2194,7 +2196,10 @@ function renderExamSubtab(activeChild) {
   const printItem = makeMenuItem('打印空白试卷', () => printSciencePaper(paper, child, false));
   const printAnsItem = makeMenuItem('打印含答案与解析', () => printSciencePaper(paper, child, true));
 
-  moreMenu.append(resetItem, printItem, printAnsItem);
+  const menuDivider = el('div', 'science-more-divider');
+  menuDivider.setAttribute('role', 'separator');
+
+  moreMenu.append(resetItem, menuDivider, printItem, printAnsItem);
   moreWrap.append(moreBtn, moreMenu);
 
   paperActions.appendChild(moreWrap);
