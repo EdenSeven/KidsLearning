@@ -6,7 +6,7 @@ import {
   DEFAULT_CHAPTERS,
   DEFAULT_MISTAKES,
   DEFAULT_AI_REPORTS
-} from './seed-data.js?v=111';
+} from './seed-data.js?v=115';
 
 const STORAGE_KEY = 'kids_learning_mistakes_db_v1';
 const SYNC_KEY = 'kids_learning_sync_cfg_v1';

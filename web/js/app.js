@@ -1,6 +1,6 @@
 // 主应用控制器：AI 自动识科与知识点分类、深度诊断分析、举一反三与可配置大模型引擎
 
-import { store } from './store.js?v=111';
+import { store } from './store.js?v=115';
 import {
   renderRichContent,
   richContentToPlainSummary,
@@ -22,7 +22,7 @@ import {
   askMistakeTutor,
   gradePaperImage,
   extractStandardAnswers
-} from './ai-service.js?v=111';
+} from './ai-service.js?v=115';
 import {
   compressImageFile,
   rotateDataUrl90,
@@ -36,7 +36,7 @@ import {
   initScienceModule,
   renderSciencePage,
   resetScienceStateForChild
-} from './science-exam.js?v=114';
+} from './science-exam.js?v=115';
 
 const REASON_COLORS = ['#22D3EE', '#3B82F6', '#818CF8', '#C084FC', '#34D399', '#F59E0B'];
 const THEME_STORAGE_KEY = 'kids_learning_theme_v1';
@@ -177,7 +177,7 @@ function initDialogFallbacks() {
   });
 }
 
-function askConfirm({ title = '确认操作', message, okText = '确认', hideCancel = false, okVariant = 'danger' }) {
+function askConfirm({ title = '确认操作', message, okText = '确认', cancelText = '取消', hideCancel = false, okVariant = 'danger' }) {
   const dialog = document.getElementById('dialog-confirm');
   const okBtn = document.getElementById('confirm-ok-btn');
   const cancelBtn = document.getElementById('confirm-cancel-btn') || dialog.querySelector('button[value="cancel"]');
@@ -185,7 +185,10 @@ function askConfirm({ title = '确认操作', message, okText = '确认', hideCa
   document.getElementById('confirm-dialog-message').textContent = message;
   okBtn.textContent = okText;
   okBtn.className = `btn btn-${okVariant}`;
-  if (cancelBtn) cancelBtn.hidden = hideCancel;
+  if (cancelBtn) {
+    cancelBtn.hidden = hideCancel;
+    cancelBtn.textContent = cancelText;
+  }
 
   return new Promise((resolve) => {
     let settled = false;
@@ -224,6 +227,66 @@ function showNoticeDialog(message, title = '温馨提示') {
     okText: '知道了',
     hideCancel: true,
     okVariant: 'primary'
+  });
+}
+
+function askPrompt({
+  title = '输入内容',
+  message = '请输入',
+  defaultValue = '',
+  placeholder = '',
+  okText = '确认',
+  cancelText = '取消'
+} = {}) {
+  const dialog = document.getElementById('dialog-prompt');
+  const form = document.getElementById('form-prompt-dialog');
+  const input = document.getElementById('prompt-dialog-input');
+  const okBtn = document.getElementById('prompt-ok-btn');
+  const cancelBtn = document.getElementById('prompt-cancel-btn');
+  if (!dialog || !form || !input || !okBtn || !cancelBtn) {
+    return Promise.resolve(null);
+  }
+
+  document.getElementById('prompt-dialog-title').textContent = title;
+  document.getElementById('prompt-dialog-message').textContent = message;
+  input.value = String(defaultValue ?? '');
+  input.placeholder = String(placeholder ?? '');
+  okBtn.textContent = okText;
+  cancelBtn.textContent = cancelText;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      form.removeEventListener('submit', onSubmit);
+      cancelBtn.removeEventListener('click', onCancel);
+      dialog.removeEventListener('close', onClose);
+      if (dialog.open) dialog.close(value !== null ? 'confirm' : 'cancel');
+      resolve(value);
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      finish(input.value);
+    };
+    const onCancel = (e) => {
+      e.preventDefault();
+      finish(null);
+    };
+    const onClose = () => {
+      finish(dialog.returnValue === 'confirm' ? input.value : null);
+    };
+
+    if (dialog.open) dialog.close();
+    form.addEventListener('submit', onSubmit);
+    cancelBtn.addEventListener('click', onCancel);
+    dialog.addEventListener('close', onClose);
+    dialog.returnValue = '';
+    dialog.showModal();
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
   });
 }
 
@@ -315,6 +378,7 @@ function syncGlobalChildSelects() {
 }
 
 function switchPage(pageName) {
+  const prevPage = state.activePage;
   state.activePage = pageName;
   document.getElementById('mobile-page-title').textContent = PAGE_TITLES[pageName] || '知错智学';
   document.querySelector('.app-shell')?.classList.toggle('is-detail-fullscreen', pageName === 'detail');
@@ -334,6 +398,7 @@ function switchPage(pageName) {
       btn.dataset.page === navPage ||
       (btn.dataset.manageEntry === 'true' && (navPage === 'children' || navPage === 'ai-config' || navPage === 'settings'));
     btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
   });
 
   Object.keys(PAGE_TITLES).forEach((name) => {
@@ -345,6 +410,9 @@ function switchPage(pageName) {
   });
 
   renderCurrentPage();
+  if (prevPage !== pageName && typeof window !== 'undefined') {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 }
 
 function renderCurrentPage() {
@@ -3599,7 +3667,8 @@ function bindEvents() {
     store,
     getActiveChild: () => getActiveChild(),
     confirmDialog: (opts) => askConfirm(opts),
-    onMistakesChanged: () => syncGlobalChildSelects()
+    onMistakesChanged: () => syncGlobalChildSelects(),
+    showToast: (msg) => showProgressToast(msg)
   });
 
   const onChildChange = (newId) => {
@@ -4983,16 +5052,23 @@ function bindEvents() {
     state.manageSubjectId = created._id;
     renderManageKpAndReasons();
   });
-  document.getElementById('btn-rename-subject').addEventListener('click', () => {
+  document.getElementById('btn-rename-subject').addEventListener('click', async () => {
     const active = store.getSubjectById(state.manageSubjectId);
     if (!active) return;
-    const nextName = prompt('请输入新的学科名称：', active.name);
+    const nextName = await askPrompt({
+      title: '重命名学科',
+      message: '请输入新的学科名称：',
+      defaultValue: active.name,
+      placeholder: '如：科学、信息科技',
+      okText: '保存名称'
+    });
     if (nextName === null) return;
     if (!store.renameSubject(active._id, nextName)) {
       showNoticeDialog('名称不能为空或与其他学科重名。');
       return;
     }
     renderManageKpAndReasons();
+    showProgressToast('已更新学科名称');
   });
   document.getElementById('btn-delete-subject').addEventListener('click', async () => {
     const active = store.getSubjectById(state.manageSubjectId);

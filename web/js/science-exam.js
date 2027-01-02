@@ -5,16 +5,16 @@ import {
   SCIENCE_QUESTIONS,
   SCIENCE_GRADE_LABELS,
   resolveScienceGrade
-} from './science-data.js?v=111';
+} from './science-data.js?v=115';
 
 const HISTORY_STORAGE_KEY = 'kids_science_history_v1';
 const SOUND_STORAGE_KEY = 'kids_science_sound_v1';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
 const MODE_LABELS = {
-  unit_order: '按单元复习顺序',
-  random: '随机出题',
-  comprehensive: '综合出题',
+  unit_order: '按单元顺序',
+  random: '按单元随机',
+  comprehensive: '综合复习',
   retry: '错题重练'
 };
 
@@ -69,7 +69,46 @@ let storeRef = null;
 let getActiveChildCallback = () => null;
 let confirmDialogCallback = null;
 let onMistakesChangedCallback = () => {};
+let showToastCallback = () => {};
 let audioCtx = null;
+let moreMenuListenersBound = false;
+
+function closeScienceMoreMenus() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.science-more-menu').forEach((menu) => {
+    menu.hidden = true;
+  });
+  document.querySelectorAll('.science-more-btn').forEach((btn) => {
+    btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function ensureMoreMenuGlobalListeners() {
+  if (moreMenuListenersBound || typeof document === 'undefined') return;
+  moreMenuListenersBound = true;
+  document.addEventListener('click', (e) => {
+    if (!e.target?.closest?.('.science-more-wrap')) {
+      closeScienceMoreMenus();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeScienceMoreMenus();
+    }
+  });
+}
+
+// 静态受信任的 15×15 关闭图标，与全站 .icon-close-btn 一致
+const CLOSE_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+function createCloseIconButton(ariaLabel, onClick) {
+  const btn = el('button', 'icon-close-btn');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', ariaLabel);
+  btn.innerHTML = CLOSE_ICON_SVG;
+  btn.addEventListener('click', onClick);
+  return btn;
+}
 
 // ==================== 工具与纯算法（便于自动化校验） ====================
 
@@ -500,8 +539,42 @@ function countAnswered() {
   return state.currentPaper.questions.filter(isQuestionAnswered).length;
 }
 
+export function canRegeneratePaper(paper) {
+  if (!paper) return { ok: false, reason: '' };
+  if (paper.mode === 'retry') {
+    return { ok: false, reason: '错题重练卷为固定错题集合' };
+  }
+  if (paper.mode === 'unit_order') {
+    const unitSet = new Set(Array.isArray(paper.unitIds) && paper.unitIds.length > 0 ? paper.unitIds : []);
+    const pool = SCIENCE_QUESTIONS.filter((q) => {
+      if (q.grade !== paper.grade) return false;
+      if (unitSet.size > 0 && !unitSet.has(q.unitId)) return false;
+      if (paper.typeFilter && paper.typeFilter !== 'both' && q.type !== paper.typeFilter) return false;
+      return true;
+    });
+    if ((paper.questions?.length || 0) >= pool.length) {
+      return { ok: false, reason: '当前已包含所选范围全部题目' };
+    }
+  }
+  return { ok: true, reason: '' };
+}
+
+function syncPaperInlineSaveButtons(child) {
+  if (typeof document === 'undefined' || !state.currentPaper || !storeRef || !child?._id) return;
+  const qById = new Map((state.currentPaper.questions || []).map((q) => [q.id, q]));
+  document.querySelectorAll('[data-paper-save-qid]').forEach((btn) => {
+    const qid = btn.getAttribute('data-paper-save-qid');
+    const q = qById.get(qid);
+    if (!q) return;
+    const saved = isScienceQuestionSaved(storeRef, child, q);
+    btn.classList.toggle('is-saved', saved);
+    btn.disabled = saved;
+    btn.textContent = saved ? '✓ 已收入错题本' : '+ 收入错题本';
+  });
+}
+
 function syncAnswerSheet() {
-  if (!state.currentPaper) return;
+  if (typeof document === 'undefined' || !state.currentPaper) return;
   const total = state.currentPaper.questions.length;
   const answered = countAnswered();
   const unanswered = Math.max(0, total - answered);
@@ -536,16 +609,32 @@ function syncAnswerSheet() {
 }
 
 function updateProgressBadge() {
-  const badge = document.getElementById('science-progress-badge');
-  if (badge && state.currentPaper) {
+  if (typeof document !== 'undefined' && state.currentPaper && !state.gradeResult) {
     const total = state.currentPaper.questions.length;
     const answered = countAnswered();
-    badge.textContent = `已答 ${answered} / ${total}`;
+    const isComplete = total > 0 && answered === total;
+    const badge = document.getElementById('science-progress-badge');
+    if (badge) {
+      badge.textContent = `已答 ${answered} / ${total}`;
+      badge.classList.toggle('is-complete', isComplete);
+    }
+    const bottomSubmit = document.getElementById('btn-science-submit-bottom');
+    if (bottomSubmit) {
+      bottomSubmit.textContent = isComplete
+        ? '全部答完，提交批改查看解析'
+        : `提交批改查看解析（已答 ${answered} / ${total}）`;
+    }
+    const resetItem = document.getElementById('science-more-reset');
+    if (resetItem) {
+      resetItem.disabled = answered === 0;
+      resetItem.title = answered === 0 ? '尚未作答' : '清空本卷所有作答重新开始';
+    }
   }
   syncAnswerSheet();
 }
 
 function jumpToScienceQuestion(idx) {
+  if (typeof document === 'undefined') return;
   const card = document.getElementById(`science-q-card-${idx}`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -553,6 +642,12 @@ function jumpToScienceQuestion(idx) {
   void card.offsetWidth;
   card.classList.add('is-jump-highlight');
   setTimeout(() => card.classList.remove('is-jump-highlight'), 1400);
+  if (!state.gradeResult) {
+    const input = card.querySelector('.science-blank-input');
+    if (input && !input.disabled) {
+      setTimeout(() => input.focus({ preventScroll: true }), 220);
+    }
+  }
 }
 
 function ensureUnansweredDialog() {
@@ -560,55 +655,68 @@ function ensureUnansweredDialog() {
   if (dialog) return dialog;
   dialog = el('dialog', 'modal-dialog modal-sm');
   dialog.id = 'dialog-science-unanswered';
+  dialog.setAttribute('closedby', 'any');
   dialog.setAttribute('aria-labelledby', 'science-unanswered-title');
   document.body.appendChild(dialog);
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e) && dialog.open) dialog.close(); });
+  }
   return dialog;
 }
 
 function requestSubmitPaper(paper, activeChild) {
   if (!paper) return;
+  if (state.gradeResult) {
+    openScienceResultModal(paper, state.gradeResult, getEffectiveChild(activeChild), { playSound: false });
+    return;
+  }
   const unanswered = getUnansweredIndices(paper);
-  if (unanswered.length === 0 || state.gradeResult) {
-    handleSubmitPaper(paper, activeChild);
+  if (unanswered.length === 0) {
+    handleSubmitPaper(paper, activeChild, { skipUnansweredCheck: true });
     return;
   }
 
+  const answeredCount = paper.questions.length - unanswered.length;
   const firstIdx = unanswered[0];
   const dialog = ensureUnansweredDialog();
   const shell = el('div', 'dialog-shell');
   const header = el('header', 'dialog-header');
-  const title = el('h2', 'dialog-title', '还有题目未作答');
+  const title = el('h2', 'dialog-title', answeredCount === 0 ? '尚未作答任何题目' : `还有 ${unanswered.length} 道题未作答`);
   title.id = 'science-unanswered-title';
-  const closeBtn = el('button', 'icon-close-btn', '✕');
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', '关闭');
-  closeBtn.addEventListener('click', () => dialog.close());
+  const closeBtn = createCloseIconButton('关闭提示弹窗', () => {
+    if (dialog.open) dialog.close();
+  });
   header.append(title, closeBtn);
 
   const body = el('div', 'dialog-body');
-  const p = el('p', 'science-unanswered-msg', `还有 ${unanswered.length} 道题未作答（第 ${unanswered.slice(0, 8).map((i) => i + 1).join('、')}${unanswered.length > 8 ? ' 等' : ''} 题）。可以先回去补充，或直接提交批改。`);
-  body.appendChild(p);
+  const msg = answeredCount === 0
+    ? '您还没有作答任何题目，建议先完成作答后再提交批改。'
+    : `还有 ${unanswered.length} 道题未作答（第 ${unanswered.slice(0, 8).map((i) => i + 1).join('、')}${unanswered.length > 8 ? ' 等' : ''} 题），未答题将按错题计分。可以先回去补充，或直接提交批改。`;
+  body.appendChild(el('p', 'science-unanswered-msg', msg));
 
   const footer = el('footer', 'dialog-footer dialog-footer-split');
-  const goBtn = el('button', 'btn btn-secondary', `去作答第 ${firstIdx + 1} 题`);
+  const goBtn = el('button', answeredCount === 0 ? 'btn btn-primary' : 'btn btn-secondary', answeredCount === 0 ? '去作答第 1 题' : `去补答第 ${firstIdx + 1} 题`);
   goBtn.type = 'button';
   goBtn.addEventListener('click', () => {
-    dialog.close();
+    if (dialog.open) dialog.close();
     jumpToScienceQuestion(firstIdx);
   });
-  const submitAnywayBtn = el('button', 'btn btn-primary', '仍然提交');
+  const submitAnywayBtn = el('button', answeredCount === 0 ? 'btn btn-secondary' : 'btn btn-primary', '仍然提交');
   submitAnywayBtn.type = 'button';
   submitAnywayBtn.addEventListener('click', () => {
-    dialog.close();
-    handleSubmitPaper(paper, activeChild);
+    if (dialog.open) dialog.close();
+    handleSubmitPaper(paper, activeChild, { skipUnansweredCheck: true });
   });
   footer.append(goBtn, submitAnywayBtn);
 
   shell.append(header, body, footer);
   dialog.replaceChildren(shell);
-  dialog.onclick = (e) => {
-    if (e.target === dialog && dialog.open) dialog.close();
-  };
   if (!dialog.open && typeof dialog.showModal === 'function') {
     dialog.showModal();
   }
@@ -1068,7 +1176,10 @@ function openScienceResultModal(paper, result, activeChild, { playSound = false,
   const dialog = document.getElementById('dialog-science-result');
   if (!dialog || !paper || !result) return;
 
-  const prevScrollTop = preserveScroll ? (dialog.querySelector('.science-modal-body')?.scrollTop || 0) : 0;
+  if (!preserveScroll) {
+    state.lastSaveToast = '';
+  }
+
   const child = getEffectiveChild(activeChild);
   const tierInfo = getEncouragementTier(result.score, child?.name);
   const detailById = new Map();
@@ -1078,7 +1189,7 @@ function openScienceResultModal(paper, result, activeChild, { playSound = false,
 
   const shell = el('div', 'dialog-shell science-modal-shell');
 
-  // 顶部卡通鼓励区
+  // 顶部卡通鼓励区（仅创建一次，切换 tab 或收入错题本时不重建，避免彩纸动画跳动）
   const hero = el('div', `science-modal-hero is-${tierInfo.tier}`);
   const confettiLayer = buildConfettiLayer(tierInfo.confetti);
   if (confettiLayer) hero.appendChild(confettiLayer);
@@ -1098,10 +1209,7 @@ function openScienceResultModal(paper, result, activeChild, { playSound = false,
     }
   });
 
-  const closeBtn = el('button', 'icon-close-btn', '×');
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', '关闭成绩弹窗');
-  closeBtn.addEventListener('click', () => {
+  const closeBtn = createCloseIconButton('关闭成绩弹窗', () => {
     if (dialog.open) dialog.close();
   });
   topActions.append(soundBtn, closeBtn);
@@ -1136,157 +1244,184 @@ function openScienceResultModal(paper, result, activeChild, { playSound = false,
   hero.appendChild(heroInfo);
   shell.appendChild(hero);
 
-  // 中部错题/全部答案区
+  // 可局部刷新的内容区与底部操作栏
   const body = el('div', 'science-modal-body');
-  const filterBar = el('div', 'science-modal-filter-bar');
-  const tabs = el('div', 'science-modal-tabs');
-  tabs.setAttribute('role', 'tablist');
-
-  const wrongTab = el('button', `seg-btn${state.resultModalFilter === 'wrong' ? ' is-active' : ''}`, `只看错题（${wrongCount}）`);
-  wrongTab.type = 'button';
-  wrongTab.setAttribute('role', 'tab');
-  wrongTab.setAttribute('aria-selected', state.resultModalFilter === 'wrong' ? 'true' : 'false');
-  wrongTab.addEventListener('click', () => {
-    state.resultModalFilter = 'wrong';
-    openScienceResultModal(paper, result, child, { playSound: false });
-  });
-
-  const allTab = el('button', `seg-btn${state.resultModalFilter === 'all' ? ' is-active' : ''}`, `查看全部答案（${result.total}）`);
-  allTab.type = 'button';
-  allTab.setAttribute('role', 'tab');
-  allTab.setAttribute('aria-selected', state.resultModalFilter === 'all' ? 'true' : 'false');
-  allTab.addEventListener('click', () => {
-    state.resultModalFilter = 'all';
-    openScienceResultModal(paper, result, child, { playSound: false });
-  });
-  tabs.append(wrongTab, allTab);
-  filterBar.appendChild(tabs);
-
-  if (state.lastSaveToast) {
-    filterBar.appendChild(el('span', 'science-modal-save-toast', state.lastSaveToast));
-  }
-  body.appendChild(filterBar);
-
-  if (state.resultModalFilter === 'wrong' && wrongCount === 0) {
-    const perfectCard = el('div', 'science-perfect-card');
-    perfectCard.appendChild(el('div', 'science-perfect-emoji', '🎉'));
-    perfectCard.appendChild(el('h3', '', '全对太厉害了！'));
-    perfectCard.appendChild(el('p', '', '本次模拟 0 道错题，保持这份超棒的手感！'));
-    const viewAllBtn = el('button', 'btn btn-secondary btn-sm', '查看全部答案与解析');
-    viewAllBtn.type = 'button';
-    viewAllBtn.addEventListener('click', () => {
-      state.resultModalFilter = 'all';
-      openScienceResultModal(paper, result, child, { playSound: false });
-    });
-    perfectCard.appendChild(viewAllBtn);
-    body.appendChild(perfectCard);
-  } else {
-    const list = el('div', 'science-modal-answer-list');
-    (paper.questions || []).forEach((q, idx) => {
-      const detail = detailById.get(q.id);
-      if (!detail) return;
-      if (state.resultModalFilter === 'wrong' && detail.isCorrect) return;
-
-      const card = el('div', `science-modal-answer-card ${detail.isCorrect ? 'is-correct' : 'is-wrong'}`);
-      const head = el('div', 'science-modal-ans-head');
-      const meta = el('div', 'science-q-meta');
-      meta.append(
-        el('span', 'science-q-num', `第 ${idx + 1} 题`),
-        el('span', 'science-q-type', q.type === 'choice' ? '选择题' : '填空题'),
-        el('span', 'science-q-kp', q.kp)
-      );
-      head.appendChild(meta);
-
-      const statusText = detail.isCorrect ? '✓ 答对了' : (!detail.userAnswer ? '○ 未作答' : '✗ 需订正');
-      head.appendChild(el('span', `science-q-verdict ${detail.isCorrect ? 'is-ok' : 'is-err'}`, statusText));
-
-      if (!detail.isCorrect && canSaveMistakes) {
-        const alreadySaved = isScienceQuestionSaved(storeRef, child, q);
-        const saveOneBtn = el(
-          'button',
-          `science-save-one-btn${alreadySaved ? ' is-saved' : ''}`,
-          alreadySaved ? '✓ 已收入错题本' : '+ 收入错题本'
-        );
-        saveOneBtn.type = 'button';
-        saveOneBtn.disabled = alreadySaved;
-        if (!alreadySaved) {
-          saveOneBtn.addEventListener('click', () => {
-            const res = saveScienceMistake(storeRef, child, paper, q, detail);
-            if (res.saved) {
-              onMistakesChangedCallback();
-              state.lastSaveToast = `已将第 ${idx + 1} 题收入错题本`;
-            } else if (res.duplicate) {
-              state.lastSaveToast = `第 ${idx + 1} 题已在错题本中`;
-            }
-            openScienceResultModal(paper, result, child, { playSound: false, preserveScroll: true });
-          });
-        }
-        head.appendChild(saveOneBtn);
-      }
-
-      card.appendChild(head);
-      card.appendChild(el('div', 'science-modal-ans-stem', q.stem));
-
-      const compare = el('div', 'science-modal-compare');
-      compare.append(
-        el('div', `science-modal-compare-item ${detail.isCorrect ? 'is-ok' : 'is-wrong'}`, `你的作答：${formatUserAnswerDisplay(q, detail)}`),
-        el('div', 'science-modal-compare-item is-ref', `参考答案：${formatQuestionAnswerDisplay(q)}`)
-      );
-      card.appendChild(compare);
-      card.appendChild(el('div', 'science-modal-ans-exp', `解析：${q.explanation}`));
-      list.appendChild(card);
-    });
-    body.appendChild(list);
-  }
-  shell.appendChild(body);
-
-  // 底部操作栏
   const footer = el('div', 'science-modal-footer');
-  if (wrongCount > 0) {
-    const retryBtn = el('button', 'btn btn-primary', `一键重练错题（${wrongCount}）`);
-    retryBtn.type = 'button';
-    retryBtn.addEventListener('click', () => {
-      if (dialog.open) dialog.close();
-      launchPaper({ questionIds: result.wrongIds });
-    });
-    footer.appendChild(retryBtn);
-  }
-  if (wrongCount > 0 && canSaveMistakes) {
-    const unsavedCount = (paper.questions || []).filter((q) => {
-      const detail = detailById.get(q.id);
-      return detail && !detail.isCorrect && !isScienceQuestionSaved(storeRef, child, q);
-    }).length;
-    const saveAllBtn = el(
-      'button',
-      'btn btn-secondary',
-      unsavedCount > 0 ? `全部错题收入错题本（剩余 ${unsavedCount} 题）` : '✓ 错题已全部收入错题本'
-    );
-    saveAllBtn.type = 'button';
-    saveAllBtn.disabled = unsavedCount === 0;
-    if (unsavedCount > 0) {
-      saveAllBtn.addEventListener('click', () => {
-        const { added, skipped } = saveAllWrongToMistakes(paper, result, child);
-        state.lastSaveToast = `已收入 ${added} 道错题${skipped ? `（跳过 ${skipped} 道已存在）` : ''}`;
-        openScienceResultModal(paper, result, child, { playSound: false, preserveScroll: true });
-      });
-    }
-    footer.appendChild(saveAllBtn);
-  }
-  const backBtn = el('button', 'btn btn-ghost', '返回卷面查看');
-  backBtn.type = 'button';
-  backBtn.addEventListener('click', () => {
-    if (dialog.open) dialog.close();
-  });
-  footer.appendChild(backBtn);
-  shell.appendChild(footer);
+  shell.append(body, footer);
 
-  dialog.replaceChildren(shell);
-  dialog.onclick = (e) => {
-    if (e.target === dialog && dialog.open) dialog.close();
+  const renderModalContent = ({ keepScroll = false, focusTab = null } = {}) => {
+    const prevScrollTop = keepScroll ? body.scrollTop : 0;
+
+    // Body
+    const filterBar = el('div', 'science-modal-filter-bar');
+    const tabs = el('div', 'science-modal-tabs');
+    tabs.setAttribute('role', 'tablist');
+
+    const firstTabLabel = wrongCount === 0 ? '🏆 满分战绩' : `只看错题（${wrongCount}）`;
+    const wrongTab = el('button', `seg-btn${state.resultModalFilter === 'wrong' ? ' is-active' : ''}`, firstTabLabel);
+    wrongTab.type = 'button';
+    wrongTab.dataset.resultTab = 'wrong';
+    wrongTab.setAttribute('role', 'tab');
+    wrongTab.setAttribute('aria-selected', state.resultModalFilter === 'wrong' ? 'true' : 'false');
+    wrongTab.addEventListener('click', () => {
+      state.resultModalFilter = 'wrong';
+      renderModalContent({ keepScroll: false, focusTab: 'wrong' });
+    });
+
+    const allTab = el('button', `seg-btn${state.resultModalFilter === 'all' ? ' is-active' : ''}`, `查看全部答案（${result.total}）`);
+    allTab.type = 'button';
+    allTab.dataset.resultTab = 'all';
+    allTab.setAttribute('role', 'tab');
+    allTab.setAttribute('aria-selected', state.resultModalFilter === 'all' ? 'true' : 'false');
+    allTab.addEventListener('click', () => {
+      state.resultModalFilter = 'all';
+      renderModalContent({ keepScroll: false, focusTab: 'all' });
+    });
+    tabs.append(wrongTab, allTab);
+    filterBar.appendChild(tabs);
+
+    if (state.lastSaveToast) {
+      filterBar.appendChild(el('span', 'science-modal-save-toast', state.lastSaveToast));
+    }
+
+    const bodyNodes = [filterBar];
+
+    if (state.resultModalFilter === 'wrong' && wrongCount === 0) {
+      const perfectCard = el('div', 'science-perfect-card');
+      perfectCard.appendChild(el('div', 'science-perfect-emoji', '🎉'));
+      perfectCard.appendChild(el('h3', '', '全对太厉害了！'));
+      perfectCard.appendChild(el('p', '', '本次模拟 0 道错题，保持这份超棒的手感！'));
+      const viewAllBtn = el('button', 'btn btn-secondary btn-sm', '查看全部答案与解析');
+      viewAllBtn.type = 'button';
+      viewAllBtn.addEventListener('click', () => {
+        state.resultModalFilter = 'all';
+        renderModalContent({ keepScroll: false, focusTab: 'all' });
+      });
+      perfectCard.appendChild(viewAllBtn);
+      bodyNodes.push(perfectCard);
+    } else {
+      const list = el('div', 'science-modal-answer-list');
+      (paper.questions || []).forEach((q, idx) => {
+        const detail = detailById.get(q.id);
+        if (!detail) return;
+        if (state.resultModalFilter === 'wrong' && detail.isCorrect) return;
+
+        const card = el('div', `science-modal-answer-card ${detail.isCorrect ? 'is-correct' : 'is-wrong'}`);
+        const head = el('div', 'science-modal-ans-head');
+        const meta = el('div', 'science-q-meta');
+        meta.append(
+          el('span', 'science-q-num', `第 ${idx + 1} 题`),
+          el('span', 'science-q-type', q.type === 'choice' ? '选择题' : '填空题'),
+          el('span', 'science-q-kp', q.kp)
+        );
+        head.appendChild(meta);
+
+        const headRight = el('div', 'science-q-head-right');
+        const statusText = detail.isCorrect ? '✓ 答对了' : (!detail.userAnswer ? '○ 未作答' : '✗ 需订正');
+        headRight.appendChild(el('span', `science-q-verdict ${detail.isCorrect ? 'is-ok' : 'is-err'}`, statusText));
+
+        if (!detail.isCorrect && canSaveMistakes) {
+          const alreadySaved = isScienceQuestionSaved(storeRef, child, q);
+          const saveOneBtn = el(
+            'button',
+            `science-save-one-btn${alreadySaved ? ' is-saved' : ''}`,
+            alreadySaved ? '✓ 已收入错题本' : '+ 收入错题本'
+          );
+          saveOneBtn.type = 'button';
+          saveOneBtn.disabled = alreadySaved;
+          if (!alreadySaved) {
+            saveOneBtn.addEventListener('click', () => {
+              const res = saveScienceMistake(storeRef, child, paper, q, detail);
+              if (res.saved) {
+                onMistakesChangedCallback();
+                state.lastSaveToast = `已将第 ${idx + 1} 题收入错题本`;
+                showToastCallback(`已将第 ${idx + 1} 题收入错题本`);
+              } else if (res.duplicate) {
+                state.lastSaveToast = `第 ${idx + 1} 题已在错题本中`;
+              }
+              syncPaperInlineSaveButtons(child);
+              renderModalContent({ keepScroll: true });
+            });
+          }
+          headRight.appendChild(saveOneBtn);
+        }
+
+        head.appendChild(headRight);
+        card.appendChild(head);
+        card.appendChild(el('div', 'science-modal-ans-stem', q.stem));
+
+        const compare = el('div', 'science-modal-compare');
+        compare.append(
+          el('div', `science-modal-compare-item ${detail.isCorrect ? 'is-ok' : 'is-wrong'}`, `你的作答：${formatUserAnswerDisplay(q, detail)}`),
+          el('div', 'science-modal-compare-item is-ref', `参考答案：${formatQuestionAnswerDisplay(q)}`)
+        );
+        card.appendChild(compare);
+        card.appendChild(el('div', 'science-modal-ans-exp', `解析：${q.explanation}`));
+        list.appendChild(card);
+      });
+      bodyNodes.push(list);
+    }
+
+    body.replaceChildren(...bodyNodes);
+    if (keepScroll) {
+      body.scrollTop = prevScrollTop;
+    } else {
+      body.scrollTop = 0;
+    }
+    if (focusTab) {
+      const targetTab = tabs.querySelector(`[data-result-tab="${focusTab}"]`);
+      if (targetTab) targetTab.focus({ preventScroll: true });
+    }
+
+    // Footer（右对齐：次级在左，主按钮在右）
+    const footerNodes = [];
+    const backBtn = el('button', wrongCount > 0 ? 'btn btn-ghost' : 'btn btn-primary', '返回卷面查看');
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', () => {
+      if (dialog.open) dialog.close();
+    });
+    footerNodes.push(backBtn);
+
+    if (wrongCount > 0 && canSaveMistakes) {
+      const unsavedCount = (paper.questions || []).filter((q) => {
+        const detail = detailById.get(q.id);
+        return detail && !detail.isCorrect && !isScienceQuestionSaved(storeRef, child, q);
+      }).length;
+      const saveAllBtn = el(
+        'button',
+        'btn btn-secondary',
+        unsavedCount > 0 ? `全部错题收入错题本（剩余 ${unsavedCount} 题）` : '✓ 错题已全部收入错题本'
+      );
+      saveAllBtn.type = 'button';
+      saveAllBtn.disabled = unsavedCount === 0;
+      if (unsavedCount > 0) {
+        saveAllBtn.addEventListener('click', () => {
+          const { added, skipped } = saveAllWrongToMistakes(paper, result, child);
+          const msg = `已收入 ${added} 道错题${skipped ? `（跳过 ${skipped} 道已存在）` : ''}`;
+          state.lastSaveToast = msg;
+          showToastCallback(msg);
+          syncPaperInlineSaveButtons(child);
+          renderModalContent({ keepScroll: true });
+        });
+      }
+      footerNodes.push(saveAllBtn);
+    }
+
+    if (wrongCount > 0) {
+      const retryBtn = el('button', 'btn btn-primary', `一键重练错题（${wrongCount}）`);
+      retryBtn.type = 'button';
+      retryBtn.addEventListener('click', () => {
+        if (dialog.open) dialog.close();
+        launchPaper({ grade: paper.grade, questionIds: result.wrongIds });
+      });
+      footerNodes.push(retryBtn);
+    }
+
+    footer.replaceChildren(...footerNodes);
   };
-  if (preserveScroll) {
-    body.scrollTop = prevScrollTop;
-  }
+
+  renderModalContent({ keepScroll: false });
+  dialog.replaceChildren(shell);
   if (!dialog.open && typeof dialog.showModal === 'function') {
     dialog.showModal();
   }
@@ -1295,19 +1430,26 @@ function openScienceResultModal(paper, result, activeChild, { playSound = false,
   }
 }
 
-async function handleSubmitPaper(paper, activeChild) {
+async function handleSubmitPaper(paper, activeChild, { skipUnansweredCheck = false } = {}) {
   if (!paper) return;
   const child = getEffectiveChild(activeChild);
+  if (state.gradeResult) {
+    openScienceResultModal(paper, state.gradeResult, child, { playSound: false });
+    return;
+  }
+
   const unanswered = paper.questions.length - countAnswered();
-  if (unanswered > 0 && confirmDialogCallback) {
+  if (!skipUnansweredCheck && unanswered > 0 && confirmDialogCallback) {
     const confirmed = await confirmDialogCallback({
       title: '还有题目未作答',
       message: `还有 ${unanswered} 道题没有作答，未答题将按错题统计，确认现在交卷吗？`,
+      cancelText: '回去补答',
       okText: '确认交卷',
       okVariant: 'primary'
     });
     if (!confirmed) return;
   }
+
   const result = gradeSciencePaper(paper, state.userAnswers);
   state.gradeResult = result;
   appendChildHistory(child, {
@@ -1339,6 +1481,7 @@ export function initScienceModule(arg) {
     if (typeof arg.getActiveChild === 'function') getActiveChildCallback = arg.getActiveChild;
     if (typeof arg.confirmDialog === 'function') confirmDialogCallback = arg.confirmDialog;
     if (typeof arg.onMistakesChanged === 'function') onMistakesChangedCallback = arg.onMistakesChanged;
+    if (typeof arg.showToast === 'function') showToastCallback = arg.showToast;
   }
 }
 
@@ -1370,8 +1513,16 @@ export function resetScienceStateForChild(activeChild) {
   state.lastSaveToast = '';
   const firstUnit = getUnitList(resolved.grade)[0];
   state.expandedUnits = firstUnit ? new Set([firstUnit.id]) : new Set();
-  const cfgDlg = typeof document !== 'undefined' ? document.getElementById('dialog-science-config') : null;
-  if (cfgDlg && cfgDlg.open) cfgDlg.close();
+  if (typeof document !== 'undefined') {
+    const cfgDlg = document.getElementById('dialog-science-config');
+    if (cfgDlg && cfgDlg.open) cfgDlg.close();
+    const resDlg = document.getElementById('dialog-science-result');
+    if (resDlg && resDlg.open) resDlg.close();
+    const unansDlg = document.getElementById('dialog-science-unanswered');
+    if (unansDlg && unansDlg.open) unansDlg.close();
+    closeScienceMoreMenus();
+    document.body.classList.remove('is-science-exam-fullscreen');
+  }
 }
 
 function getEffectiveChild(activeChild) {
@@ -1385,8 +1536,9 @@ function rerender() {
 function launchPaper(options = {}) {
   const fallbackMode = state.unitConfig.order === 'random' ? 'random' : 'unit_order';
   const mode = options.mode ?? fallbackMode;
+  const targetGrade = options.grade === '3上' || options.grade === '4上' ? options.grade : state.selectedGrade;
   state.currentPaper = generateSciencePaper({
-    grade: state.selectedGrade,
+    grade: targetGrade,
     mode,
     unitId: options.unitId ?? 'all',
     unitIds: options.unitIds ?? (mode === 'comprehensive' ? null : state.unitConfig.unitIds),
@@ -1459,6 +1611,9 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
   const renderModal = (preserveScroll = false) => {
     const prevBody = dialog.querySelector('.science-cfg-body');
     const prevScrollTop = preserveScroll && prevBody ? prevBody.scrollTop : 0;
+    const prevFocusKey = preserveScroll && document.activeElement && dialog.contains(document.activeElement)
+      ? document.activeElement.getAttribute('data-cfg-key')
+      : null;
 
     const typePool = getFilteredPool();
     const unitAvailMap = new Map();
@@ -1470,9 +1625,11 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
     const availableCount = isUnit
       ? draft.unitIds.reduce((sum, id) => sum + (unitAvailMap.get(id) || 0), 0)
       : typePool.length;
-    const actualCount = draft.count === 'all'
+    const countExceedsPool = availableCount > 0 && draft.count !== 'all' && Number(draft.count) > availableCount;
+    const effectiveCount = countExceedsPool ? 'all' : draft.count;
+    const actualCount = effectiveCount === 'all'
       ? availableCount
-      : Math.min(Number(draft.count), availableCount);
+      : Math.min(Number(effectiveCount), availableCount);
 
     const shell = el('div', 'science-cfg-shell');
 
@@ -1488,17 +1645,41 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
     );
     headText.append(titleEl, subEl);
 
-    const closeBtn = el('button', 'science-cfg-close', '×');
-    closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', '关闭弹窗');
-    closeBtn.addEventListener('click', () => {
+    const closeBtn = createCloseIconButton('关闭设置弹窗', () => {
       if (dialog.open) dialog.close();
     });
+    closeBtn.dataset.cfgKey = 'close';
     head.append(headText, closeBtn);
     shell.appendChild(head);
 
     // Body
     const body = el('div', 'science-cfg-body');
+
+    const renderCountPills = (presets) => {
+      const countPills = el('div', 'science-pill-group');
+      presets.forEach((v) => {
+        const isAll = v === 'all';
+        const isDisabled = availableCount === 0 || (!isAll && v > availableCount);
+        const isActive = availableCount > 0 && String(effectiveCount) === String(v) && !isDisabled;
+        const label = isAll
+          ? (availableCount > 0 ? `全部（${availableCount} 题）` : '全部')
+          : `${v} 题`;
+        const btn = el('button', `science-pill-btn${isActive ? ' is-active' : ''}`, label);
+        btn.type = 'button';
+        btn.dataset.cfgKey = `count-${v}`;
+        btn.disabled = isDisabled;
+        if (isDisabled && !isAll && availableCount > 0) {
+          btn.title = `当前所选范围仅 ${availableCount} 题`;
+        }
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          draft.count = v;
+          renderModal(true);
+        });
+        countPills.appendChild(btn);
+      });
+      return countPills;
+    };
 
     if (isUnit) {
       // 1. 选择单元
@@ -1508,17 +1689,19 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
         el('span', 'science-cfg-label', `选择单元（已选 ${draft.unitIds.length} / ${units.length}）`)
       );
       const quickUnitBtns = el('div', 'science-cfg-quick-links');
-      const selectAllBtn = el('button', 'btn btn-ghost btn-xs', '全选');
+      const selectAllBtn = el('button', 'science-cfg-text-btn', '全选');
       selectAllBtn.type = 'button';
       selectAllBtn.id = 'btn-science-cfg-select-all';
+      selectAllBtn.dataset.cfgKey = 'select-all';
       selectAllBtn.disabled = draft.unitIds.length === units.length;
       selectAllBtn.addEventListener('click', () => {
         draft.unitIds = allUnitIds.slice();
         renderModal(true);
       });
-      const clearAllBtn = el('button', 'btn btn-ghost btn-xs', '清空');
+      const clearAllBtn = el('button', 'science-cfg-text-btn', '清空');
       clearAllBtn.type = 'button';
       clearAllBtn.id = 'btn-science-cfg-clear-all';
+      clearAllBtn.dataset.cfgKey = 'clear-all';
       clearAllBtn.disabled = draft.unitIds.length === 0;
       clearAllBtn.addEventListener('click', () => {
         draft.unitIds = [];
@@ -1537,6 +1720,7 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'science-unit-checkbox';
+        checkbox.dataset.cfgKey = `unit-${u.id}`;
         checkbox.checked = isChecked;
         checkbox.value = u.id;
         checkbox.addEventListener('change', () => {
@@ -1561,7 +1745,11 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
       const typeSec = el('div', 'science-cfg-section');
       const typeLabelRow = el('div', 'science-cfg-label-row');
       typeLabelRow.appendChild(el('span', 'science-cfg-label', '题型'));
-      const availBadge = el('span', 'science-cfg-avail-badge', `当前范围共 ${availableCount} 题`);
+      const availBadge = el(
+        'span',
+        `science-cfg-avail-badge${availableCount === 0 ? ' is-empty' : ''}`,
+        availableCount === 0 ? '当前范围共 0 题' : `当前范围共 ${availableCount} 题`
+      );
       availBadge.id = 'science-cfg-avail-badge';
       typeLabelRow.appendChild(availBadge);
       typeSec.appendChild(typeLabelRow);
@@ -1574,6 +1762,7 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
       ].forEach((it) => {
         const btn = el('button', `science-pill-btn${draft.typeFilter === it.v ? ' is-active' : ''}`, it.t);
         btn.type = 'button';
+        btn.dataset.cfgKey = `type-${it.v}`;
         btn.addEventListener('click', () => {
           draft.typeFilter = it.v;
           renderModal(true);
@@ -1586,34 +1775,26 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
       // 3. 题量
       const countSec = el('div', 'science-cfg-section');
       countSec.appendChild(el('span', 'science-cfg-label', '题量'));
-      const countPills = el('div', 'science-pill-group');
-      [
-        { v: 10, t: '10 题' },
-        { v: 15, t: '15 题' },
-        { v: 20, t: '20 题' },
-        { v: 'all', t: '全部' }
-      ].forEach((it) => {
-        const btn = el('button', `science-pill-btn${String(draft.count) === String(it.v) ? ' is-active' : ''}`, it.t);
-        btn.type = 'button';
-        btn.addEventListener('click', () => {
-          draft.count = it.v;
-          renderModal(true);
-        });
-        countPills.appendChild(btn);
-      });
-      countSec.appendChild(countPills);
+      countSec.appendChild(renderCountPills([10, 15, 20, 'all']));
+      if (countExceedsPool) {
+        countSec.appendChild(
+          el('p', 'science-cfg-hint is-emphasis', `当前所选范围仅 ${availableCount} 题，将自动出全部 ${availableCount} 题`)
+        );
+      }
       body.appendChild(countSec);
 
       // 4. 出题顺序
+      const isMultiUnits = draft.unitIds.length > 1;
       const orderSec = el('div', 'science-cfg-section');
       orderSec.appendChild(el('span', 'science-cfg-label', '出题顺序'));
       const orderPills = el('div', 'science-pill-group');
       [
-        { v: 'unit_order', t: '按单元顺序' },
+        { v: 'unit_order', t: isMultiUnits ? '按单元顺序' : '按题型顺序' },
         { v: 'random', t: '随机打乱' }
       ].forEach((it) => {
         const btn = el('button', `science-pill-btn${draft.order === it.v ? ' is-active' : ''}`, it.t);
         btn.type = 'button';
+        btn.dataset.cfgKey = `order-${it.v}`;
         btn.addEventListener('click', () => {
           draft.order = it.v;
           renderModal(true);
@@ -1621,9 +1802,13 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
         orderPills.appendChild(btn);
       });
       orderSec.appendChild(orderPills);
-      if (draft.unitIds.length > 1 && draft.count !== 'all' && Number(draft.count) < availableCount) {
-        orderSec.appendChild(el('p', 'science-cfg-hint', '多单元组卷时将从已选单元中均衡抽题'));
-      }
+      const isBalancedSubset = isMultiUnits && actualCount > 0 && actualCount < availableCount;
+      const orderDesc = draft.order === 'random'
+        ? `打乱题目顺序随机抽测${isBalancedSubset ? '，各已选单元均衡抽题' : ''}`
+        : isMultiUnits
+          ? `按单元先后分组排列，每单元内先选择后填空${isBalancedSubset ? '；各已选单元均衡抽题' : ''}`
+          : '先选择题、后填空题，按知识点顺序排列';
+      orderSec.appendChild(el('p', 'science-cfg-hint', orderDesc));
       body.appendChild(orderSec);
     } else {
       // 综合复习
@@ -1637,29 +1822,23 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
       // 1. 题量
       const countSec = el('div', 'science-cfg-section');
       countSec.appendChild(el('span', 'science-cfg-label', '题量'));
-      const countPills = el('div', 'science-pill-group');
-      [
-        { v: 15, t: '15 题' },
-        { v: 20, t: '20 题' },
-        { v: 30, t: '30 题' },
-        { v: 'all', t: '全部' }
-      ].forEach((it) => {
-        const btn = el('button', `science-pill-btn${String(draft.count) === String(it.v) ? ' is-active' : ''}`, it.t);
-        btn.type = 'button';
-        btn.addEventListener('click', () => {
-          draft.count = it.v;
-          renderModal(true);
-        });
-        countPills.appendChild(btn);
-      });
-      countSec.appendChild(countPills);
+      countSec.appendChild(renderCountPills([15, 20, 30, 'all']));
+      if (countExceedsPool) {
+        countSec.appendChild(
+          el('p', 'science-cfg-hint is-emphasis', `当前所选范围仅 ${availableCount} 题，将自动出全部 ${availableCount} 题`)
+        );
+      }
       body.appendChild(countSec);
 
       // 2. 题型
       const typeSec = el('div', 'science-cfg-section');
       const typeLabelRow = el('div', 'science-cfg-label-row');
       typeLabelRow.appendChild(el('span', 'science-cfg-label', '题型'));
-      const availBadge = el('span', 'science-cfg-avail-badge', `当前范围共 ${availableCount} 题`);
+      const availBadge = el(
+        'span',
+        `science-cfg-avail-badge${availableCount === 0 ? ' is-empty' : ''}`,
+        `当前范围共 ${availableCount} 题`
+      );
       availBadge.id = 'science-cfg-avail-badge';
       typeLabelRow.appendChild(availBadge);
       typeSec.appendChild(typeLabelRow);
@@ -1672,6 +1851,7 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
       ].forEach((it) => {
         const btn = el('button', `science-pill-btn${draft.typeFilter === it.v ? ' is-active' : ''}`, it.t);
         btn.type = 'button';
+        btn.dataset.cfgKey = `type-${it.v}`;
         btn.addEventListener('click', () => {
           draft.typeFilter = it.v;
           renderModal(true);
@@ -1693,21 +1873,23 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
 
     // Footer
     const footer = el('div', 'science-cfg-footer');
-    const cancelBtn = el('button', 'btn btn-ghost', '取消');
+    const cancelBtn = el('button', 'btn btn-secondary', '取消');
     cancelBtn.type = 'button';
+    cancelBtn.dataset.cfgKey = 'cancel';
     cancelBtn.addEventListener('click', () => {
       if (dialog.open) dialog.close();
     });
 
     const isBlocked = (isUnit && draft.unitIds.length === 0) || actualCount === 0;
     const confirmLabel = (isUnit && draft.unitIds.length === 0)
-      ? '请至少选择 1 个单元'
+      ? '请先选择至少 1 个单元'
       : actualCount === 0
         ? '当前范围暂无题目'
         : `开始出题（共 ${actualCount} 题）`;
     const confirmBtn = el('button', 'btn btn-primary', confirmLabel);
     confirmBtn.type = 'button';
     confirmBtn.id = 'btn-science-cfg-confirm';
+    confirmBtn.dataset.cfgKey = 'confirm';
     confirmBtn.disabled = isBlocked;
     confirmBtn.addEventListener('click', () => {
       if (isBlocked) return;
@@ -1715,7 +1897,7 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
         state.unitConfig = {
           unitIds: draft.unitIds.slice(),
           typeFilter: draft.typeFilter,
-          count: draft.count,
+          count: effectiveCount,
           order: draft.order
         };
         if (dialog.open) dialog.close();
@@ -1724,22 +1906,21 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
           unitIds: draft.unitIds.slice(),
           order: draft.order,
           typeFilter: draft.typeFilter,
-          count: draft.count
+          count: effectiveCount
         });
       } else {
         state.compConfig = {
           typeFilter: draft.typeFilter,
-          count: draft.count
+          count: effectiveCount
         };
         if (dialog.open) dialog.close();
         launchPaper({
           mode: 'comprehensive',
           typeFilter: draft.typeFilter,
-          count: draft.count
+          count: effectiveCount
         });
       }
-      const paperCardEl = document.querySelector('#page-science .science-paper-card');
-      if (paperCardEl) paperCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToastCallback(`已生成新试卷（共 ${actualCount} 题）`);
     });
 
     footer.append(cancelBtn, confirmBtn);
@@ -1749,10 +1930,12 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
     if (preserveScroll) {
       body.scrollTop = prevScrollTop;
     }
-  };
-
-  dialog.onclick = (e) => {
-    if (e.target === dialog && dialog.open) dialog.close();
+    if (prevFocusKey) {
+      const targetEl = dialog.querySelector(`[data-cfg-key="${prevFocusKey}"]`);
+      if (targetEl && !targetEl.disabled) {
+        targetEl.focus({ preventScroll: true });
+      }
+    }
   };
 
   renderModal(false);
@@ -1764,7 +1947,9 @@ function openScienceConfigModal(configKind = 'unit', preset = {}) {
 // ==================== 子视图渲染 ====================
 
 function renderExamSubtab(activeChild) {
+  ensureMoreMenuGlobalListeners();
   const wrap = el('div', 'science-exam-wrap');
+  const child = getEffectiveChild(activeChild);
   const unitMap = getUnitMap(state.selectedGrade);
 
   // 1. 仅在未出卷时显示双模式入口栏 + 轻量特性条，避免做题期间误触
@@ -1834,6 +2019,64 @@ function renderExamSubtab(activeChild) {
 
   // 2. 试卷区域（自动进入专注全屏）
   const paper = state.currentPaper;
+  const isGraded = Boolean(state.gradeResult);
+  const answeredCount = countAnswered();
+  const totalCount = paper.questions.length;
+  const isComplete = totalCount > 0 && answeredCount === totalCount;
+  const regenInfo = canRegeneratePaper(paper);
+  const canSaveMistakes = Boolean(storeRef && child?._id);
+
+  const handleRegenerateClick = async () => {
+    if (!regenInfo.ok) return;
+    if (!isGraded && countAnswered() > 0 && confirmDialogCallback) {
+      const ok = await confirmDialogCallback({
+        title: '更换新试卷',
+        message: '当前已有未提交的作答，换一套新卷后将清空已答内容，确定继续吗？',
+        cancelText: '继续答题',
+        okText: '确认换卷',
+        okVariant: 'primary'
+      });
+      if (!ok) return;
+    }
+    if (paper.mode === 'comprehensive') {
+      launchPaper({
+        grade: paper.grade,
+        mode: 'comprehensive',
+        typeFilter: paper.typeFilter,
+        count: paper.requestedCount ?? paper.questions.length
+      });
+    } else {
+      launchPaper({
+        grade: paper.grade,
+        mode: paper.mode,
+        unitIds: paper.unitIds,
+        order: paper.order,
+        typeFilter: paper.typeFilter,
+        count: paper.requestedCount ?? paper.questions.length
+      });
+    }
+    showToastCallback('已为你换好一套新卷');
+  };
+
+  const handleResetClick = async ({ skipConfirm = false } = {}) => {
+    if (!skipConfirm && !isGraded && countAnswered() > 0 && confirmDialogCallback) {
+      const ok = await confirmDialogCallback({
+        title: '清空当前作答',
+        message: `当前已作答 ${countAnswered()} 题，清空后无法恢复，确定重新开始吗？`,
+        cancelText: '继续答题',
+        okText: '确认清空',
+        okVariant: 'danger'
+      });
+      if (!ok) return;
+    }
+    state.userAnswers = {};
+    state.gradeResult = null;
+    state.resultModalFilter = 'wrong';
+    state.lastSaveToast = '';
+    rerender();
+    showToastCallback(skipConfirm ? '已重置本卷，可以重新作答' : '已清空作答，可以重新开始');
+  };
+
   const paperCard = el('div', 'card science-paper-card is-fullscreen');
 
   // 试卷顶栏（精简防误触）
@@ -1842,32 +2085,56 @@ function renderExamSubtab(activeChild) {
   const backModesBtn = el('button', 'btn btn-secondary btn-sm science-exit-btn', '← 退出答题');
   backModesBtn.type = 'button';
   backModesBtn.id = 'btn-science-back-to-modes';
-  backModesBtn.addEventListener('click', () => {
-    if (countAnswered() > 0 && !state.gradeResult) {
-      if (!window.confirm('当前试卷已有作答记录，确定退出并返回模式选择吗？')) {
-        return;
-      }
+  backModesBtn.addEventListener('click', async () => {
+    if (!isGraded && countAnswered() > 0 && confirmDialogCallback) {
+      const ok = await confirmDialogCallback({
+        title: '退出当前答题',
+        message: `当前已作答 ${countAnswered()} 题尚未提交，退出后将清空作答并返回模式选择，确定退出吗？`,
+        cancelText: '继续答题',
+        okText: '确认退出',
+        okVariant: 'danger'
+      });
+      if (!ok) return;
     }
     state.currentPaper = null;
     state.userAnswers = {};
     state.gradeResult = null;
+    state.resultModalFilter = 'wrong';
     state.lastSaveToast = '';
     rerender();
   });
   paperTitleWrap.appendChild(backModesBtn);
   paperTitleWrap.appendChild(el('h3', 'science-paper-title', paper.title));
-  const progressBadge = el('span', 'science-progress-badge', `已答 ${countAnswered()} / ${paper.questions.length}`);
+
+  const progressBadge = el('span', 'science-progress-badge');
   progressBadge.id = 'science-progress-badge';
+  if (isGraded) {
+    const toneClass = state.gradeResult.score >= 90 ? 'is-great' : state.gradeResult.score >= 70 ? 'is-good' : 'is-warn';
+    progressBadge.className = `science-progress-badge is-graded ${toneClass}`;
+    progressBadge.textContent = `已批改 · ${state.gradeResult.score} 分`;
+  } else {
+    progressBadge.textContent = `已答 ${answeredCount} / ${totalCount}`;
+    if (isComplete) progressBadge.classList.add('is-complete');
+  }
   paperTitleWrap.appendChild(progressBadge);
   paperBar.appendChild(paperTitleWrap);
 
   const paperActions = el('div', 'science-paper-actions');
-  const submitBtn = el('button', 'btn btn-primary btn-sm', state.gradeResult ? '重新批改' : '提交批改');
-  submitBtn.type = 'button';
-  submitBtn.id = 'btn-science-submit';
-  submitBtn.addEventListener('click', () => {
-    requestSubmitPaper(paper, activeChild);
-  });
+  if (!isGraded) {
+    const submitBtn = el('button', 'btn btn-primary btn-sm', '提交批改');
+    submitBtn.type = 'button';
+    submitBtn.id = 'btn-science-submit';
+    submitBtn.addEventListener('click', () => requestSubmitPaper(paper, child));
+    paperActions.appendChild(submitBtn);
+  } else {
+    const viewScoreBtn = el('button', 'btn btn-primary btn-sm', '🎉 查看成绩单');
+    viewScoreBtn.type = 'button';
+    viewScoreBtn.id = 'btn-science-view-score';
+    viewScoreBtn.addEventListener('click', () => {
+      openScienceResultModal(paper, state.gradeResult, child, { playSound: false });
+    });
+    paperActions.appendChild(viewScoreBtn);
+  }
 
   // 辅助操作收进「更多 ⋯」下拉菜单，避免答题时误触
   const moreWrap = el('div', 'science-more-wrap');
@@ -1882,79 +2149,55 @@ function renderExamSubtab(activeChild) {
   moreMenu.setAttribute('role', 'menu');
   moreMenu.hidden = true;
 
-  const closeMoreMenu = () => {
-    moreMenu.hidden = true;
-    moreBtn.setAttribute('aria-expanded', 'false');
-  };
-
   moreBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const open = moreMenu.hidden;
-    moreMenu.hidden = !open;
-    moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const willOpen = moreMenu.hidden;
+    closeScienceMoreMenus();
+    moreMenu.hidden = !willOpen;
+    moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
   });
 
-  const makeMenuItem = (label, onClick) => {
+  const makeMenuItem = (label, onClick, { id = '', disabled = false, title = '' } = {}) => {
     const item = el('button', 'science-more-item', label);
     item.type = 'button';
+    if (id) item.id = id;
+    item.disabled = disabled;
+    if (title) item.title = title;
     item.setAttribute('role', 'menuitem');
     item.addEventListener('click', () => {
-      closeMoreMenu();
+      if (item.disabled) return;
+      closeScienceMoreMenus();
       onClick();
     });
     return item;
   };
 
-  const regenItem = makeMenuItem('换一套卷', () => {
-    if (countAnswered() > 0 && !state.gradeResult) {
-      if (!window.confirm('换一套卷将清空当前作答，确定继续吗？')) return;
-    }
-    if (paper.mode === 'comprehensive') {
-      launchPaper({
-        mode: 'comprehensive',
-        typeFilter: paper.typeFilter,
-        count: paper.requestedCount ?? paper.questions.length
-      });
-    } else if (paper.mode === 'retry') {
-      launchPaper({
-        mode: state.unitConfig.order === 'random' ? 'random' : 'unit_order',
-        unitIds: state.unitConfig.unitIds,
-        order: state.unitConfig.order,
-        typeFilter: state.unitConfig.typeFilter,
-        count: state.unitConfig.count
-      });
-    } else {
-      launchPaper({
-        mode: paper.mode,
-        unitIds: paper.unitIds,
-        order: paper.order,
-        typeFilter: paper.typeFilter,
-        count: paper.requestedCount ?? paper.questions.length
-      });
-    }
-  });
+  if (paper.mode !== 'retry') {
+    const regenItem = makeMenuItem('换一套卷', handleRegenerateClick, {
+      id: 'science-more-regen',
+      disabled: !regenInfo.ok,
+      title: !regenInfo.ok ? regenInfo.reason : ''
+    });
+    moreMenu.appendChild(regenItem);
+  }
 
-  const resetItem = makeMenuItem('清空重做', () => {
-    if (countAnswered() > 0) {
-      if (!window.confirm('确定清空当前所有答案重新作答吗？')) return;
-    }
-    state.userAnswers = {};
-    state.gradeResult = null;
-    state.resultModalFilter = 'wrong';
-    state.lastSaveToast = '';
-    rerender();
-  });
+  const resetItem = isGraded
+    ? makeMenuItem('重做本卷', () => handleResetClick({ skipConfirm: true }), {
+        id: 'science-more-reset'
+      })
+    : makeMenuItem('清空重做', () => handleResetClick({ skipConfirm: false }), {
+        id: 'science-more-reset',
+        disabled: answeredCount === 0,
+        title: answeredCount === 0 ? '尚未作答' : '清空本卷所有作答重新开始'
+      });
 
-  const printItem = makeMenuItem('打印试卷', () => printSciencePaper(paper, activeChild, false));
-  const printAnsItem = makeMenuItem('打印含答案', () => printSciencePaper(paper, activeChild, true));
+  const printItem = makeMenuItem('打印空白试卷', () => printSciencePaper(paper, child, false));
+  const printAnsItem = makeMenuItem('打印含答案与解析', () => printSciencePaper(paper, child, true));
 
-  moreMenu.append(regenItem, resetItem, printItem, printAnsItem);
+  moreMenu.append(resetItem, printItem, printAnsItem);
   moreWrap.append(moreBtn, moreMenu);
-  paperCard.addEventListener('click', (e) => {
-    if (!moreWrap.contains(e.target)) closeMoreMenu();
-  });
 
-  paperActions.append(submitBtn, moreWrap);
+  paperActions.appendChild(moreWrap);
   paperBar.appendChild(paperActions);
   paperCard.appendChild(paperBar);
 
@@ -1964,7 +2207,7 @@ function renderExamSubtab(activeChild) {
 
   // 批改结果横幅
   const detailById = new Map();
-  if (state.gradeResult) {
+  if (isGraded) {
     state.gradeResult.details.forEach((d) => detailById.set(d.questionId, d));
     const r = state.gradeResult;
     const toneClass = r.score >= 90 ? 'is-great' : r.score >= 70 ? 'is-good' : 'is-warn';
@@ -1985,11 +2228,11 @@ function renderExamSubtab(activeChild) {
     banner.appendChild(bannerMain);
 
     const bannerActions = el('div', 'science-result-banner-actions');
-    const openModalBtn = el('button', 'btn btn-secondary btn-sm', '🎉 查看成绩弹窗');
+    const openModalBtn = el('button', 'btn btn-secondary btn-sm', '🎉 查看成绩单');
     openModalBtn.type = 'button';
     openModalBtn.id = 'btn-science-open-result-modal';
     openModalBtn.addEventListener('click', () => {
-      openScienceResultModal(paper, state.gradeResult, activeChild, { playSound: false });
+      openScienceResultModal(paper, state.gradeResult, child, { playSound: false });
     });
     bannerActions.appendChild(openModalBtn);
 
@@ -1998,7 +2241,7 @@ function renderExamSubtab(activeChild) {
       retryBtn.type = 'button';
       retryBtn.id = 'btn-science-retry-wrong';
       retryBtn.addEventListener('click', () => {
-        launchPaper({ questionIds: r.wrongIds });
+        launchPaper({ grade: paper.grade, questionIds: r.wrongIds });
       });
       bannerActions.appendChild(retryBtn);
     }
@@ -2041,7 +2284,33 @@ function renderExamSubtab(activeChild) {
     );
     qHead.appendChild(qMeta);
     if (detail) {
-      qHead.appendChild(el('span', `science-q-verdict ${detail.isCorrect ? 'is-ok' : 'is-err'}`, detail.isCorrect ? '✓ 正确' : '✗ 有误'));
+      const headRight = el('div', 'science-q-head-right');
+      const statusText = detail.isCorrect ? '✓ 正确' : (!detail.userAnswer ? '○ 未作答' : '✗ 有误');
+      headRight.appendChild(el('span', `science-q-verdict ${detail.isCorrect ? 'is-ok' : 'is-err'}`, statusText));
+      if (!detail.isCorrect && canSaveMistakes) {
+        const alreadySaved = isScienceQuestionSaved(storeRef, child, q);
+        const saveOneBtn = el(
+          'button',
+          `science-save-one-btn${alreadySaved ? ' is-saved' : ''}`,
+          alreadySaved ? '✓ 已收入错题本' : '+ 收入错题本'
+        );
+        saveOneBtn.type = 'button';
+        saveOneBtn.dataset.paperSaveQid = q.id;
+        saveOneBtn.disabled = alreadySaved;
+        saveOneBtn.addEventListener('click', () => {
+          if (saveOneBtn.disabled) return;
+          const res = saveScienceMistake(storeRef, child, paper, q, detail);
+          if (res.saved) {
+            onMistakesChangedCallback();
+            showToastCallback(`已将第 ${idx + 1} 题收入错题本`);
+          } else if (res.duplicate) {
+            showToastCallback(`第 ${idx + 1} 题已在错题本中`);
+          }
+          syncPaperInlineSaveButtons(child);
+        });
+        headRight.appendChild(saveOneBtn);
+      }
+      qHead.appendChild(headRight);
     }
     qCard.appendChild(qHead);
 
@@ -2049,27 +2318,34 @@ function renderExamSubtab(activeChild) {
 
     if (q.type === 'choice') {
       const optsWrap = el('div', 'science-options-grid');
+      optsWrap.setAttribute('role', 'radiogroup');
+      optsWrap.setAttribute('aria-label', `第 ${idx + 1} 题选项`);
       const optButtons = [];
       q.options.forEach((optText, oi) => {
         const letter = OPTION_LETTERS[oi];
         const btn = el('button', 'science-opt-btn');
         btn.type = 'button';
         btn.dataset.letter = letter;
+        btn.setAttribute('role', 'radio');
         const selected = String(state.userAnswers[q.id] || '').toUpperCase() === letter;
+        btn.setAttribute('aria-checked', selected ? 'true' : 'false');
         if (selected) btn.classList.add('is-selected');
         if (detail) {
           if (letter === q.answer) btn.classList.add('is-answer');
           else if (selected && !detail.isCorrect) btn.classList.add('is-wrong-pick');
         }
+        btn.disabled = isGraded;
         btn.append(
           el('span', 'science-opt-letter', letter),
           el('span', 'science-opt-text', optText)
         );
         btn.addEventListener('click', () => {
+          if (isGraded) return;
           state.userAnswers[q.id] = letter;
           optButtons.forEach((b) => {
             const isSel = b.dataset.letter === letter;
             b.classList.toggle('is-selected', isSel);
+            b.setAttribute('aria-checked', isSel ? 'true' : 'false');
           });
           updateProgressBadge();
         });
@@ -2081,10 +2357,12 @@ function renderExamSubtab(activeChild) {
       const blankWrap = el('div', 'science-blank-wrap');
       const input = el('input', 'text-input science-blank-input');
       input.type = 'text';
-      input.placeholder = '请输入填空答案（按回车跳转下一空）';
       input.value = state.userAnswers[q.id] || '';
       input.dataset.qid = q.id;
+      input.disabled = isGraded;
+      input.setAttribute('aria-label', `第 ${idx + 1} 题填空答案`);
       input.addEventListener('input', (e) => {
+        if (isGraded) return;
         state.userAnswers[q.id] = e.target.value;
         updateProgressBadge();
       });
@@ -2094,6 +2372,8 @@ function renderExamSubtab(activeChild) {
           const curIdx = blankInputs.indexOf(input);
           if (curIdx >= 0 && curIdx + 1 < blankInputs.length) {
             blankInputs[curIdx + 1].focus();
+          } else {
+            input.blur();
           }
         }
       });
@@ -2115,16 +2395,55 @@ function renderExamSubtab(activeChild) {
     listEl.appendChild(qCard);
   });
 
+  blankInputs.forEach((input, i) => {
+    if (isGraded) {
+      input.placeholder = '未作答';
+    } else if (i + 1 < blankInputs.length) {
+      input.placeholder = '请输入填空答案（按回车跳下一空）';
+    } else {
+      input.placeholder = '请输入填空答案';
+    }
+  });
+
   examMain.appendChild(listEl);
 
-  // 底部提交按钮便于长卷提交
+  // 底部操作栏（区分作答态 / 阅卷态）
   const bottomBar = el('div', 'science-bottom-actions');
-  const submitBottomBtn = el('button', 'btn btn-primary', state.gradeResult ? '重新批改' : '提交批改查看解析');
-  submitBottomBtn.type = 'button';
-  submitBottomBtn.addEventListener('click', () => {
-    requestSubmitPaper(paper, activeChild);
-  });
-  bottomBar.appendChild(submitBottomBtn);
+  if (!isGraded) {
+    const submitBottomBtn = el(
+      'button',
+      'btn btn-primary',
+      isComplete ? '全部答完，提交批改查看解析' : `提交批改查看解析（已答 ${answeredCount} / ${totalCount}）`
+    );
+    submitBottomBtn.type = 'button';
+    submitBottomBtn.id = 'btn-science-submit-bottom';
+    submitBottomBtn.addEventListener('click', () => requestSubmitPaper(paper, child));
+    bottomBar.appendChild(submitBottomBtn);
+  } else {
+    const openModalBottomBtn = el('button', 'btn btn-secondary', '🎉 查看成绩单');
+    openModalBottomBtn.type = 'button';
+    openModalBottomBtn.addEventListener('click', () => {
+      openScienceResultModal(paper, state.gradeResult, child, { playSound: false });
+    });
+    bottomBar.appendChild(openModalBottomBtn);
+
+    const wrongLen = state.gradeResult.wrongIds.length;
+    if (wrongLen > 0) {
+      const retryBottomBtn = el('button', 'btn btn-primary', `一键重练错题（${wrongLen}）`);
+      retryBottomBtn.type = 'button';
+      retryBottomBtn.addEventListener('click', () => {
+        launchPaper({ grade: paper.grade, questionIds: state.gradeResult.wrongIds });
+      });
+      bottomBar.appendChild(retryBottomBtn);
+    }
+
+    if (regenInfo.ok) {
+      const regenBottomBtn = el('button', wrongLen === 0 ? 'btn btn-primary' : 'btn btn-secondary', '换一套新卷');
+      regenBottomBtn.type = 'button';
+      regenBottomBtn.addEventListener('click', handleRegenerateClick);
+      bottomBar.appendChild(regenBottomBtn);
+    }
+  }
   examMain.appendChild(bottomBar);
 
   // 答题卡（显示已答 / 未答，批改后显示正确 / 错误）
@@ -2132,20 +2451,19 @@ function renderExamSubtab(activeChild) {
   sheet.setAttribute('aria-label', '答题卡');
   const sheetHead = el('div', 'science-sheet-head');
   sheetHead.appendChild(el('strong', 'science-sheet-title', '答题卡'));
-  const answeredCount = countAnswered();
   const sheetSummary = el(
     'span',
     'science-sheet-summary',
-    state.gradeResult
+    isGraded
       ? `正确 ${state.gradeResult.correctCount} · 错误 ${state.gradeResult.total - state.gradeResult.correctCount}`
-      : `已答 ${answeredCount} · 未答 ${paper.questions.length - answeredCount}`
+      : `已答 ${answeredCount} · 未答 ${totalCount - answeredCount}`
   );
   sheetSummary.id = 'science-sheet-summary';
   sheetHead.appendChild(sheetSummary);
   sheet.appendChild(sheetHead);
 
   const legend = el('div', 'science-sheet-legend');
-  if (state.gradeResult) {
+  if (isGraded) {
     legend.append(
       el('span', 'legend-dot is-correct', '正确'),
       el('span', 'legend-dot is-wrong', '错误')
@@ -2190,30 +2508,40 @@ function renderKeypointsSubtab() {
   const units = getUnitList(state.selectedGrade);
 
   const toolbar = el('div', 'science-kp-toolbar');
+  const jumpWrap = el('div', 'science-kp-jump-wrap');
+  jumpWrap.appendChild(el('span', 'science-kp-jump-label', '快速定位：'));
   const jumpRow = el('div', 'science-pill-group');
   units.forEach((u) => {
     const pillText = u.isSpecial ? u.title : `第${u.order}单元 · ${u.shortTitle}`;
-    const chip = el('button', 'science-pill-btn', pillText);
+    const isExpanded = state.expandedUnits.has(u.id);
+    const chip = el('button', `science-pill-btn${isExpanded ? ' is-active' : ''}`, pillText);
     chip.type = 'button';
     chip.addEventListener('click', () => {
       state.expandedUnits.add(u.id);
       rerender();
-      const target = document.getElementById(`sci-unit-${u.id}`);
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      requestAnimationFrame(() => {
+        const target = document.getElementById(`sci-unit-${u.id}`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     });
     jumpRow.appendChild(chip);
   });
-  toolbar.appendChild(jumpRow);
+  jumpWrap.appendChild(jumpRow);
+  toolbar.appendChild(jumpWrap);
 
   const toggleBtns = el('div', 'science-kp-toggle-btns');
   const expandAll = el('button', 'btn btn-ghost btn-xs', '全部展开');
   expandAll.type = 'button';
+  expandAll.id = 'btn-science-kp-expand-all';
+  expandAll.disabled = state.expandedUnits.size === units.length;
   expandAll.addEventListener('click', () => {
     units.forEach((u) => state.expandedUnits.add(u.id));
     rerender();
   });
   const collapseAll = el('button', 'btn btn-ghost btn-xs', '全部收起');
   collapseAll.type = 'button';
+  collapseAll.id = 'btn-science-kp-collapse-all';
+  collapseAll.disabled = state.expandedUnits.size === 0;
   collapseAll.addEventListener('click', () => {
     state.expandedUnits.clear();
     rerender();
@@ -2309,9 +2637,21 @@ function renderHistorySubtab(activeChild) {
   if (history.length > 0) {
     const clearBtn = el('button', 'btn btn-ghost btn-sm', '清空记录');
     clearBtn.type = 'button';
-    clearBtn.addEventListener('click', () => {
+    clearBtn.id = 'btn-science-clear-history';
+    clearBtn.addEventListener('click', async () => {
+      if (confirmDialogCallback) {
+        const ok = await confirmDialogCallback({
+          title: '清空答题记录',
+          message: '将清空当前孩子的全部科学模拟答题记录，清空后无法恢复，确认继续吗？',
+          cancelText: '取消',
+          okText: '确认清空',
+          okVariant: 'danger'
+        });
+        if (!ok) return;
+      }
       clearChildHistory(activeChild);
       rerender();
+      showToastCallback('已清空答题记录');
     });
     head.appendChild(clearBtn);
   }
@@ -2321,6 +2661,13 @@ function renderHistorySubtab(activeChild) {
     const empty = el('div', 'card science-empty-card');
     empty.appendChild(el('h3', 'science-empty-title', '暂无答题记录'));
     empty.appendChild(el('p', 'science-empty-desc', '完成一套模拟试卷并点击“提交批改”后，成绩与错题记录会自动保存在这里。'));
+    const goExamBtn = el('button', 'btn btn-primary btn-sm science-empty-cta', '去模拟组卷');
+    goExamBtn.type = 'button';
+    goExamBtn.addEventListener('click', () => {
+      state.activeSubtab = 'exam';
+      rerender();
+    });
+    empty.appendChild(goExamBtn);
     wrap.appendChild(empty);
     return wrap;
   }
@@ -2342,15 +2689,28 @@ function renderHistorySubtab(activeChild) {
     const right = el('div', 'science-history-right');
     const scoreTone = rec.score >= 90 ? 'is-great' : rec.score >= 70 ? 'is-good' : 'is-warn';
     right.appendChild(el('span', `science-history-score ${scoreTone}`, `${rec.score} 分`));
+    const actionSlot = el('div', 'science-history-action-slot');
     if (Array.isArray(rec.wrongIds) && rec.wrongIds.length > 0) {
       const retryBtn = el('button', 'btn btn-secondary btn-xs', `重练错题(${rec.wrongIds.length})`);
       retryBtn.type = 'button';
-      retryBtn.addEventListener('click', () => {
-        state.selectedGrade = rec.grade === '3上' ? '3上' : '4上';
-        launchPaper({ questionIds: rec.wrongIds });
+      retryBtn.addEventListener('click', async () => {
+        if (state.currentPaper && !state.gradeResult && countAnswered() > 0 && confirmDialogCallback) {
+          const ok = await confirmDialogCallback({
+            title: '切换为错题重练卷',
+            message: '当前试卷还有未提交的作答，切换后将清空已答内容，确认继续吗？',
+            cancelText: '继续答题',
+            okText: '确认切换',
+            okVariant: 'primary'
+          });
+          if (!ok) return;
+        }
+        launchPaper({ grade: rec.grade, questionIds: rec.wrongIds });
       });
-      right.appendChild(retryBtn);
+      actionSlot.appendChild(retryBtn);
+    } else {
+      actionSlot.appendChild(el('span', 'science-history-perfect-pill', '✓ 全对'));
     }
+    right.appendChild(actionSlot);
 
     row.append(left, right);
     list.appendChild(row);
@@ -2396,12 +2756,13 @@ export function renderSciencePage(activeChild) {
   root.appendChild(hero);
 
   // 三段子页签
+  const historyCount = getChildHistory(child).length;
   const subtabs = el('div', 'science-subtabs');
   subtabs.setAttribute('role', 'tablist');
   [
     { id: 'exam', label: '模拟组卷' },
     { id: 'keypoints', label: '考点速记' },
-    { id: 'history', label: '答题记录' }
+    { id: 'history', label: historyCount > 0 ? `答题记录 (${historyCount})` : '答题记录' }
   ].forEach((tab) => {
     const btn = el('button', `seg-btn${state.activeSubtab === tab.id ? ' is-active' : ''}`, tab.label);
     btn.type = 'button';
